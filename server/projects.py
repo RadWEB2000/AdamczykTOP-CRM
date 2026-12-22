@@ -1,6 +1,7 @@
 """Client-scoped content, page optimization and tool shortcuts."""
+import re
 import time
-from datetime import date
+from datetime import date, timedelta
 from typing import Literal
 from urllib.parse import quote
 
@@ -34,6 +35,33 @@ shortcuts = Table("shortcuts", db.meta,
     Column("client", Integer, ForeignKey("clients.id"), primary_key=True),
     Column("tool", String, primary_key=True), Column("url", String))
 
+reports = Table("seo_reports", db.meta,
+    Column("id", Integer, primary_key=True),
+    Column("client", Integer, ForeignKey("clients.id"), nullable=False),
+    Column("month", String(7), nullable=False),
+    Column("url", String, nullable=False),
+    Column("revision", Integer, nullable=False, default=1),
+    UniqueConstraint("client", "month"), sqlite_autoincrement=True)
+
+
+def demo_reports(conn, cid):
+    # Only complete calendar months, using this project's demo metrics.
+    d = db.daily.c
+    end = date.today().replace(day=1)
+    result = []
+    for _ in range(3):
+        start = (end - timedelta(days=1)).replace(day=1)
+        stmt = select(func.count().label("days"), func.sum(d.clicks).label("clicks"),
+                      func.sum(d.impressions).label("impressions"),
+                      func.sum(d.sessions).label("sessions"), func.sum(d.events).label("events")
+                      ).where(d.client == cid, d.day >= start, d.day < end)
+        data = conn.execute(stmt).mappings().one()
+        if data.days == (end - start).days:
+            result.append(dict(month=start.isoformat()[:7], sample=dict(data)))
+        end = start
+    return result
+
+
 TOOLS = {
     "senuto": ("Senuto", "https://app.senuto.com/", "senuto.com"),
     "ahrefs": ("Ahrefs", "https://app.ahrefs.com/", "ahrefs.com"),
@@ -47,6 +75,21 @@ TOOLS = {
 
 class Form(BaseModel):
     model_config = ConfigDict(str_strip_whitespace=True)
+
+class SEOReport(Form):
+    month: str = Field(pattern=r"^[1-9][0-9]{3}-(0[1-9]|1[0-2])$")
+    url: str = Field(max_length=8192)
+    revision: int = Field(default=1, ge=1)
+
+    def values(self):
+        # Store only Google report URLs, never user-supplied iframe markup.
+        if not re.fullmatch(
+                r"https://(?:lookerstudio|datastudio)\.google\.com/(?:embed/)?reporting/"
+                r"[a-zA-Z0-9_-]+(?:/page/[a-zA-Z0-9_-]+)?/?(?:\?[^\s#<>\"]*)?", self.url):
+            raise HTTPException(422)
+        url = re.sub(r"^(https://[^/]+)/reporting/", r"\1/embed/reporting/", self.url)
+        return dict(month=self.month, url=url)
+
 
 class Article(Form):
     title: str = Field(min_length=1, max_length=300)
@@ -111,6 +154,38 @@ def update(conn, table, cid, item, data):
 
 def router(require, staff, check):
     routes = APIRouter(prefix="/api/projects/{cid}")
+
+    @routes.get("/reports")
+    def list_reports(cid: int, user=Depends(require)):
+        with db.engine.connect() as conn:
+            check(conn, user, cid)
+            rows = conn.execute(select(reports).where(
+                reports.c.client == cid).order_by(reports.c.month.desc())).mappings().all()
+            if not rows and db.demo:
+                return demo_reports(conn, cid)
+            return [dict(row) for row in rows]
+
+    @routes.post("/reports")
+    def add_report(cid: int, data: SEOReport, user=Depends(staff)):
+        with db.engine.begin() as conn:
+            check(conn, user, cid)
+            return conn.execute(reports.insert().values(
+                client=cid, **data.values())).inserted_primary_key[0]
+
+    @routes.put("/reports/{item}")
+    def edit_report(cid: int, item: int, data: SEOReport, user=Depends(staff)):
+        with db.engine.begin() as conn:
+            check(conn, user, cid)
+            return update(conn, reports, cid, item, dict(**data.values(), revision=data.revision))
+
+    @routes.delete("/reports/{item}")
+    def remove_report(cid: int, item: int, revision: int, user=Depends(staff)):
+        with db.engine.begin() as conn:
+            check(conn, user, cid)
+            if not conn.execute(reports.delete().where(
+                    reports.c.client == cid, reports.c.id == item,
+                    reports.c.revision == revision)).rowcount:
+                raise HTTPException(409)
 
     @routes.get("/links")
     def links(cid: int, user=Depends(require)):

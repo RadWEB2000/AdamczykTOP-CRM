@@ -1,9 +1,13 @@
-import { useEffect, useState } from "react";
+import { useEffect, useState, useRef } from "react";
 import {
   ArrowRight,
   ArrowUpRight,
   CalendarDays,
   ChevronRight,
+  ChevronLeft,
+  CircleCheck,
+  CircleDashed,
+  Circle,
   FileText,
   Folder,
   Leaf,
@@ -30,12 +34,15 @@ import {
   fmt,
   colors,
   statusLabels,
+  taskOrder,
+  isDone,
   dayLabel,
   api,
   languages,
   message,
 } from "./model";
 import { Article, type Actions, Remove } from "./forms";
+import { TaskTimer } from "./tracking";
 
 function Logo({ id }: { id: number }) {
   const i = (id - 1) % 5,
@@ -121,7 +128,7 @@ export function ClientTable({
         </div>
         {filtered.slice(0, short ? 5 : undefined).map((c) => {
           const work = tasks.filter((k) => k.client === c.id),
-            done = work.filter((k) => k.status === 3).length;
+            done = work.filter((k) => isDone(k.status)).length;
           return (
             <button
               key={c.id}
@@ -203,7 +210,44 @@ export function Board({
     (k) =>
       (!client || client === k.client) && (!mine || k.owner === user.email),
   );
-  const single = !!mode && /^[0-3]$/.test(mode);
+  const single = !!mode && taskOrder.some((id) => String(id) === mode);
+  const board = useRef<HTMLDivElement>(null);
+  const [edges, setEdges] = useState({ start: true, end: true });
+  const addLabel = t(
+    "Dodaj zadanie",
+    "Add task",
+    "Añadir tarea",
+    "Aufgabe hinzufügen",
+    "Adaugă sarcină",
+  );
+  function measure() {
+    const el = board.current;
+    if (!el) return;
+    const start = el.scrollLeft < 2,
+      end = el.scrollLeft + el.clientWidth >= el.scrollWidth - 2;
+    setEdges((old) =>
+      old.start === start && old.end === end ? old : { start, end },
+    );
+  }
+  useEffect(() => {
+    const el = board.current!;
+    const resize = new ResizeObserver(measure);
+    resize.observe(el);
+    measure();
+    return () => resize.disconnect();
+  }, [single]);
+  function move(direction: number) {
+    const el = board.current!;
+    const col = el.querySelector<HTMLElement>(".column")!;
+    el.scrollBy({
+      left:
+        direction *
+        (col.offsetWidth + parseFloat(getComputedStyle(el).columnGap)),
+      behavior: matchMedia("(prefers-reduced-motion: reduce)").matches
+        ? "instant"
+        : "smooth",
+    });
+  }
   const projectsById = new Map(projects.map((c) => [c.id, c]));
   const owners = new Map(data.users.map((u) => [u.email, u.name]));
   return (
@@ -249,6 +293,38 @@ export function Board({
             "Doar ale mele",
           )}
         </button>
+        {!single && !(edges.start && edges.end) && (
+          <div className="board-arrows row">
+            <button
+              className="circle"
+              disabled={edges.start}
+              aria-label={t(
+                "Poprzednia kolumna",
+                "Previous column",
+                "Columna anterior",
+                "Vorherige Spalte",
+                "Coloana anterioară",
+              )}
+              onClick={() => move(-1)}
+            >
+              <ChevronLeft size={17} />
+            </button>
+            <button
+              className="circle"
+              disabled={edges.end}
+              aria-label={t(
+                "Następna kolumna",
+                "Next column",
+                "Siguiente columna",
+                "Nächste Spalte",
+                "Coloana următoare",
+              )}
+              onClick={() => move(1)}
+            >
+              <ChevronRight size={17} />
+            </button>
+          </div>
+        )}
         {single && (
           <button className="link" onClick={() => navigate("board")}>
             {t(
@@ -262,14 +338,38 @@ export function Board({
           </button>
         )}
       </div>
-      <div className={"board " + (single ? "single" : "")}>
-        {labels.map((label, i) => {
+      <div
+        className={"board " + (single ? "single" : "")}
+        ref={board}
+        onScroll={measure}
+        data-lenis-prevent
+        onDragOver={(e) => {
+          if (single) return;
+          const el = e.currentTarget,
+            rect = el.getBoundingClientRect();
+          if (e.clientX < rect.left + 38) el.scrollLeft -= 22;
+          else if (e.clientX > rect.right - 38) el.scrollLeft += 22;
+        }}
+      >
+        {taskOrder.map((i) => {
           if (single && i !== Number(mode)) return null;
+          const label = labels[i];
+          const StatusIcon = isDone(i)
+            ? CircleCheck
+            : i === 0
+              ? CircleDashed
+              : Circle;
+          const add = () =>
+            openTask({ client: client || projects[0]?.id, status: i });
           const cards = filtered.filter((k) => k.status === i);
           return (
             <div
               key={i}
               className={"column " + (focus === i ? "over" : "")}
+              data-status={i}
+              aria-label={label}
+              role="group"
+              style={{ "--stage": colors[i] } as React.CSSProperties}
               onDragOver={(e) => {
                 e.preventDefault();
                 over(i);
@@ -283,55 +383,69 @@ export function Board({
                 if (k && k.status !== i) save("tasks", { ...k, status: i });
               }}
             >
-              <div className="split">
-                <strong className="row">
-                  <i style={{ background: colors[i] }} />
-                  {label}
+              <div className="split column-heading">
+                <div className="row">
+                  <strong>
+                    <StatusIcon size={13} />
+                    {label}
+                  </strong>
                   <em>{cards.length}</em>
-                </strong>
-                <button
-                  className="plain"
-                  disabled={!projects.length}
-                  aria-label={" + " + label}
-                  onClick={() =>
-                    openTask({ client: client || projects[0]?.id, status: i })
-                  }
-                >
-                  <Plus size={18} />
-                </button>
+                </div>
+                {!!cards.length && (
+                  <button
+                    className="plain"
+                    disabled={!projects.length}
+                    aria-label={addLabel + " · " + label}
+                    onClick={add}
+                  >
+                    <Plus size={17} />
+                  </button>
+                )}
               </div>
-              {cards.map((k) => (
-                <button
-                  draggable
-                  onDragEnd={() => over(-1)}
-                  onDragStart={(e) =>
-                    e.dataTransfer.setData("text/plain", String(k.id))
-                  }
-                  className="card ticket"
-                  key={k.id}
-                  onClick={() => openTask(k)}
-                >
-                  <small className="row">
-                    <Logo id={k.client} />
-                    {projectsById.get(k.client)?.name}
-                    {!company && (
-                      <i
-                        className="firm-dot"
-                        data-company={projectsById.get(k.client)?.company}
-                        title={projectsById.get(k.client)?.company}
-                      />
-                    )}
-                  </small>
-                  <strong>{k.title}</strong>
-                  <div className="split">
-                    <small className="row">
-                      <CalendarDays size={14} />
-                      {dayLabel(k.due, lang)}
-                    </small>
-                    <small>{owners.get(k.owner) || k.owner}</small>
+              <div className="column-tasks">
+                {cards.map((k) => (
+                  <div
+                    draggable
+                    onDragEnd={() => over(-1)}
+                    onDragStart={(e) =>
+                      e.dataTransfer.setData("text/plain", String(k.id))
+                    }
+                    className="card ticket"
+                    key={k.id}
+                  >
+                    <button className="ticket-open" onClick={() => openTask(k)}>
+                      <small className="row">
+                        <Logo id={k.client} />
+                        {projectsById.get(k.client)?.name}
+                        {!company && (
+                          <i
+                            className="firm-dot"
+                            data-company={projectsById.get(k.client)?.company}
+                            title={projectsById.get(k.client)?.company}
+                          />
+                        )}
+                      </small>
+                      <strong>{k.title}</strong>
+                      <div className="split">
+                        <small className="row">
+                          <CalendarDays size={14} />
+                          {dayLabel(k.due, lang)}
+                        </small>
+                        <small>{owners.get(k.owner) || k.owner}</small>
+                      </div>
+                    </button>
+                    <TaskTimer id={k.id} />
                   </div>
-                </button>
-              ))}
+                ))}
+              </div>
+              <button
+                className="add-ticket"
+                disabled={!projects.length}
+                onClick={add}
+              >
+                <Plus size={15} />
+                {addLabel}
+              </button>
             </div>
           );
         })}

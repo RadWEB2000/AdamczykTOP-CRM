@@ -25,6 +25,7 @@ import {
   fmt,
   shift,
   statusLabels,
+  taskOrder,
 } from "./model";
 
 const sum = (data: Stat[]) =>
@@ -643,7 +644,8 @@ export function Donut({
               strokeWidth="21"
             />
           )}
-          {counts.map((n, i) => {
+          {taskOrder.map((i) => {
+            const n = counts[i];
             const len = (n / total) * 100,
               offset = start;
             start += len;
@@ -683,7 +685,7 @@ export function Donut({
         </div>
       </div>
       <div className="keys">
-        {labels.map((label, i) => (
+        {taskOrder.map((i) => (
           <button
             disabled={!open}
             key={i}
@@ -692,7 +694,7 @@ export function Donut({
             onClick={() => open?.(i)}
           >
             <i style={{ background: colors[i] }} />
-            {label}
+            {labels[i]}
             <b>{counts[i]}</b>
           </button>
         ))}

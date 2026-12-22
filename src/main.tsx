@@ -4,6 +4,10 @@ import { gsap } from "gsap";
 import Lenis from "lenis";
 import {
   LayoutDashboard,
+  FilePenLine,
+  FileSignature,
+  Link2,
+  Wrench,
   UsersRound,
   KanbanSquare,
   BookOpen,
@@ -49,15 +53,24 @@ import {
   dayLabel,
   shift,
   statusLabels,
+  completedStatus,
+  isDone,
 } from "./model";
 import { Trend, Donut, SourceChart } from "./charts";
 import { ClientTabs, Shortcuts, Records } from "./projects";
+import { Reports } from "./reports";
 import { Dialog } from "./Dialog";
 import { ClientTable, Board, CustomerDetails, Library, Access } from "./views";
 import { ClientForm, TaskForm, DocForm, AccessForm } from "./forms";
 import "lenis/dist/lenis.css";
 import "./style.css";
 import "./projects.css";
+import { SeoList, SeoTools } from "./seo";
+import "./seo.css";
+import { TimeProvider, ActiveTimer } from "./tracking";
+import "./tracking.css";
+import { Offers } from "./offers";
+const seoPages = ["content", "backlinks", "tools", "offers"];
 
 function Brand() {
   return (
@@ -261,6 +274,7 @@ function CRM({
             "doc",
             "template",
             "access",
+            ...seoPages,
           ].includes(path)
         ? path
         : "home";
@@ -336,6 +350,44 @@ function CRM({
         "Șabloane",
       ),
       Files,
+    ],
+    [
+      "content",
+      t("Content", "Content", "Contenido", "Content", "Conținut"),
+      FilePenLine,
+    ],
+    [
+      "backlinks",
+      t(
+        "Linki zewnętrzne",
+        "Link building",
+        "Enlaces externos",
+        "Linkaufbau",
+        "Linkuri externe",
+      ),
+      Link2,
+    ],
+    [
+      "tools",
+      t(
+        "Narzędzia SEO",
+        "SEO tools",
+        "Herramientas SEO",
+        "SEO-Tools",
+        "Instrumente SEO",
+      ),
+      Wrench,
+    ],
+    [
+      "offers",
+      t(
+        "Generator ofert",
+        "Proposal builder",
+        "Generador de ofertas",
+        "Angebotsgenerator",
+        "Generator de oferte",
+      ),
+      FileSignature,
     ],
     [
       "access",
@@ -500,7 +552,7 @@ function CRM({
     if (!data || matchMedia("(prefers-reduced-motion: reduce)").matches) return;
     const ctx = gsap.context(() => {
       gsap.fromTo(
-        "main .card",
+        page === "board" ? "main .column" : "main .card",
         { opacity: 0.6, y: 9 },
         {
           opacity: 1,
@@ -523,7 +575,7 @@ function CRM({
     cid ? k.client === cid : ids.has(k.client),
   );
   const mine = tasks.filter(
-    (k) => k.status !== 3 && (external || k.owner === user.email),
+    (k) => !isDone(k.status) && (external || k.owner === user.email),
   );
   const due = mine.filter((k) => k.due <= iso());
   const project = (id: number) => data.clients.find((c) => c.id === id)!;
@@ -535,10 +587,11 @@ function CRM({
           {!external && (
             <button
               className="plain"
-              aria-label={labels[3]}
-              onClick={() => save("tasks", { ...k, status: 3 })}
+              aria-label={labels[completedStatus]}
+              disabled={isDone(k.status)}
+              onClick={() => save("tasks", { ...k, status: completedStatus })}
             >
-              {k.status === 3 ? <CheckSquare /> : <Square />}
+              {isDone(k.status) ? <CheckSquare /> : <Square />}
             </button>
           )}
           <button className="left grow" onClick={() => openTask(k)}>
@@ -583,6 +636,7 @@ function CRM({
     </button>
   );
   const actions = { t, lang, save, busy, data, user };
+  const seoProps = { t, lang, projects, company: filter, navigate };
   const today = new Date().toLocaleDateString(lang, {
     weekday: "long",
     day: "numeric",
@@ -592,488 +646,551 @@ function CRM({
   const showTask = page === "board" || page === "home" || page === "client";
   const matches = (s: string) => s.toLowerCase().includes(query.toLowerCase());
   return (
-    <div
-      className={"app " + (mobile ? "mobile " : "") + (small ? "compact" : "")}
-    >
-      {mobile && (
-        <button aria-label="×" className="veil" onClick={() => toggle(false)} />
-      )}
-      <aside>
-        <div className="split">
-          <button onClick={() => navigate("home")}>
-            <Brand />
-          </button>
+    <TimeProvider {...{ t, lang, external, version }} onError={handle}>
+      <div
+        className={
+          "app " + (mobile ? "mobile " : "") + (small ? "compact" : "")
+        }
+      >
+        {mobile && (
           <button
-            className="plain collapse"
-            onClick={() => collapse(!small)}
-            aria-label="Sidebar"
-          >
-            {small ? <PanelLeftOpen /> : <PanelLeftClose />}
-          </button>
-        </div>
-
-        <nav>
-          <h4>
-            {t(
-              "Menu główne",
-              "Main menu",
-              "Menú principal",
-              "Hauptmenü",
-              "Meniu principal",
-            )}
-          </h4>
-          {menu.filter((n) => n[0] !== "access").map(navLink)}
-        </nav>
-
-        <nav className="foot">
-          {menu.filter((n) => n[0] === "access").map(navLink)}
-          <button title={settings} onClick={() => open({ kind: "settings" })}>
-            <Settings2 />
-            <span>{settings}</span>
-          </button>
-        </nav>
-      </aside>
-      <div className="navbar" role="toolbar" aria-label="CRM">
-        <button className="mini" onClick={() => toggle(true)} aria-label="Menu">
-          <Menu size={21} />
-        </button>
-        {!external && (
-          <label className="select company-switch">
-            <Building2 size={17} />
-            <span>{company || allCompanies}</span>
-            {companies.length > 1 && (
-              <>
-                <ChevronDown size={16} />
-                <select
-                  aria-label={firmLabel}
-                  value={company}
-                  onChange={(e) => switchCompany(e.target.value)}
-                >
-                  <option value="">{allCompanies}</option>
-                  {companies.map((c) => (
-                    <option key={c}>{c}</option>
-                  ))}
-                </select>
-              </>
-            )}
-          </label>
+            aria-label="×"
+            className="veil"
+            onClick={() => toggle(false)}
+          />
         )}
-        <button
-          className="search"
-          aria-label={find}
-          onClick={() => open({ kind: "search" })}
-        >
-          <Search size={17} />
-          <span>{find}...</span>
-          <kbd>Ctrl K</kbd>
-        </button>
-        <button
-          className="circle bell"
-          onClick={() => open({ kind: "bell" })}
-          aria-label={bell}
-        >
-          <Bell size={19} />
-          {!!due.length && <i />}
-        </button>
-
-        <button
-          className="user"
-          aria-label={user.name + " · " + settings}
-          onClick={() => open({ kind: "settings" })}
-        >
-          {session.demo && admin ? (
-            <img src="/radek.webp" />
-          ) : (
-            <i>{user.name[0]}</i>
-          )}
-          <span>
-            {user.name}
-            <small>
-              {roleName(t, user.role)}
-              {session.demo ? " · Demo" : ""}
-            </small>
-          </span>
-          <ChevronsUpDown />
-        </button>
-      </div>
-      <main>
-        <header>
-          <div>
-            {page === "client" && !external && (
-              <button className="row back" onClick={() => navigate("clients")}>
-                <ArrowLeft size={15} />
-                {nav[1][1]}
-              </button>
-            )}
-            <h1>
-              {page === "home" ? (
-                <>
-                  {t("Dzień dobry", "Hello", "Hola", "Hallo", "Bună")},{" "}
-                  {user.name.split(" ")[0]}
-                  <svg className="rays" viewBox="0 0 28 26">
-                    <path
-                      d="M4 13L7 3M12 17L22 7M16 24L26 22"
-                      fill="none"
-                      stroke="#3848ed"
-                      strokeLinecap="round"
-                      strokeWidth="3.5"
-                    />
-                  </svg>
-                </>
-              ) : (
-                client?.name || title
-              )}
-            </h1>
-            {page === "home" && <small className="date">{today}</small>}
-            {client && <small>{client.domain}</small>}
+        <aside>
+          <div className="split">
+            <button onClick={() => navigate("home")}>
+              <Brand />
+            </button>
+            <button
+              className="plain collapse"
+              onClick={() => collapse(!small)}
+              aria-label="Sidebar"
+            >
+              {small ? <PanelLeftOpen /> : <PanelLeftClose />}
+            </button>
           </div>
-          <div className="actions row">
-            {["home", "clients", "client"].includes(page) &&
-              !(client && tab) && (
-                <label className="select range">
-                  <CalendarDays size={17} />
-                  {t("Ostatnie", "Last", "Últimos", "Letzte", "Ultimele")}{" "}
-                  {days} {t("dni", "days", "días", "Tage", "zile")}
+
+          <nav>
+            <h4>
+              {t(
+                "Menu główne",
+                "Main menu",
+                "Menú principal",
+                "Hauptmenü",
+                "Meniu principal",
+              )}
+            </h4>
+            {menu
+              .filter((n) => n[0] !== "access" && !seoPages.includes(n[0]))
+              .map(navLink)}
+          </nav>
+          {!external && (
+            <nav className="seo-nav" aria-label="SEO">
+              <h4>SEO</h4>
+              {menu.filter(([key]) => seoPages.includes(key)).map(navLink)}
+            </nav>
+          )}
+
+          <nav className="foot">
+            {menu.filter((n) => n[0] === "access").map(navLink)}
+            <button title={settings} onClick={() => open({ kind: "settings" })}>
+              <Settings2 />
+              <span>{settings}</span>
+            </button>
+          </nav>
+        </aside>
+        <div className="navbar" role="toolbar" aria-label="CRM">
+          <button
+            className="mini"
+            onClick={() => toggle(true)}
+            aria-label="Menu"
+          >
+            <Menu size={21} />
+          </button>
+          {!external && (
+            <label className="select company-switch">
+              <Building2 size={17} />
+              <span>{company || allCompanies}</span>
+              {companies.length > 1 && (
+                <>
                   <ChevronDown size={16} />
                   <select
-                    aria-label="Days"
-                    value={days}
-                    onChange={(e) => period(+e.target.value)}
+                    aria-label={firmLabel}
+                    value={company}
+                    onChange={(e) => switchCompany(e.target.value)}
                   >
-                    {[7, 30, 90].map((d) => (
-                      <option key={d} value={d}>
-                        {d} {t("dni", "days", "días", "Tage", "zile")}
+                    <option value="">{allCompanies}</option>
+                    {companies.map((c) => (
+                      <option key={c}>{c}</option>
+                    ))}
+                  </select>
+                </>
+              )}
+            </label>
+          )}
+          <button
+            className="search"
+            aria-label={find}
+            onClick={() => open({ kind: "search" })}
+          >
+            <Search size={17} />
+            <span>{find}...</span>
+            <kbd>Ctrl K</kbd>
+          </button>
+          {!external && <ActiveTimer tasks={data.tasks} open={openTask} />}
+          <button
+            className="circle bell"
+            onClick={() => open({ kind: "bell" })}
+            aria-label={bell}
+          >
+            <Bell size={19} />
+            {!!due.length && <i />}
+          </button>
+
+          <button
+            className="user"
+            aria-label={user.name + " · " + settings}
+            onClick={() => open({ kind: "settings" })}
+          >
+            {session.demo && admin ? (
+              <img src="/radek.webp" />
+            ) : (
+              <i>{user.name[0]}</i>
+            )}
+            <span>
+              {user.name}
+              <small>
+                {roleName(t, user.role)}
+                {session.demo ? " · Demo" : ""}
+              </small>
+            </span>
+            <ChevronsUpDown />
+          </button>
+        </div>
+        <main>
+          {page === "offers" ? (
+            <Offers
+              key={filter}
+              {...{ t, lang, projects, companies }}
+              company={filter}
+              brand={<Brand />}
+            />
+          ) : page === "tools" ? (
+            <SeoTools key={filter} {...seoProps} />
+          ) : page === "content" || page === "backlinks" ? (
+            <SeoList key={page + filter} {...seoProps} kind={page} />
+          ) : (
+            <header>
+              <div>
+                {page === "client" && !external && (
+                  <button
+                    className="row back"
+                    onClick={() => navigate("clients")}
+                  >
+                    <ArrowLeft size={15} />
+                    {nav[1][1]}
+                  </button>
+                )}
+                <h1>
+                  {page === "home" ? (
+                    <>
+                      {t("Dzień dobry", "Hello", "Hola", "Hallo", "Bună")},{" "}
+                      {user.name.split(" ")[0]}
+                      <svg className="rays" viewBox="0 0 28 26">
+                        <path
+                          d="M4 13L7 3M12 17L22 7M16 24L26 22"
+                          fill="none"
+                          stroke="#3848ed"
+                          strokeLinecap="round"
+                          strokeWidth="3.5"
+                        />
+                      </svg>
+                    </>
+                  ) : (
+                    client?.name || title
+                  )}
+                </h1>
+                {page === "home" && <small className="date">{today}</small>}
+                {client && <small>{client.domain}</small>}
+              </div>
+              <div className="actions row">
+                {["home", "clients", "client"].includes(page) &&
+                  !(client && tab) && (
+                    <label className="select range">
+                      <CalendarDays size={17} />
+                      {t(
+                        "Ostatnie",
+                        "Last",
+                        "Últimos",
+                        "Letzte",
+                        "Ultimele",
+                      )}{" "}
+                      {days} {t("dni", "days", "días", "Tage", "zile")}
+                      <ChevronDown size={16} />
+                      <select
+                        aria-label="Days"
+                        value={days}
+                        onChange={(e) => period(+e.target.value)}
+                      >
+                        {[7, 30, 90].map((d) => (
+                          <option key={d} value={d}>
+                            {d} {t("dni", "days", "días", "Tage", "zile")}
+                          </option>
+                        ))}
+                      </select>
+                    </label>
+                  )}
+                {client && !external && (
+                  <button
+                    className="circle"
+                    aria-label={edit}
+                    title={edit}
+                    onClick={() => open({ kind: "client", item: client })}
+                  >
+                    <Pencil size={17} />
+                  </button>
+                )}
+                {!external && (
+                  <button
+                    className="btn primary"
+                    onClick={() =>
+                      showTask && projects.length
+                        ? openTask({
+                            client: cid || selectedClient || projects[0]?.id,
+                            status:
+                              page === "board" && id && /^[0-6]$/.test(id)
+                                ? Number(id)
+                                : 0,
+                          })
+                        : open({
+                            kind:
+                              showTask || page === "clients"
+                                ? "client"
+                                : page === "access"
+                                  ? "user"
+                                  : page === "doc"
+                                    ? "doc"
+                                    : "template",
+                          })
+                    }
+                  >
+                    <Plus size={19} />
+                    {showTask && projects.length
+                      ? newTask
+                      : showTask || page === "clients"
+                        ? addClient
+                        : page === "access"
+                          ? t(
+                              "Nadaj dostęp",
+                              "Grant access",
+                              "Dar acceso",
+                              "Zugriff geben",
+                              "Acordă acces",
+                            )
+                          : page === "doc"
+                            ? t(
+                                "Nowa strona",
+                                "New page",
+                                "Nueva página",
+                                "Neue Seite",
+                                "Pagină nouă",
+                              )
+                            : t(
+                                "Nowy szablon",
+                                "New template",
+                                "Nueva plantilla",
+                                "Neue Vorlage",
+                                "Șablon nou",
+                              )}
+                  </button>
+                )}
+              </div>
+            </header>
+          )}
+
+          {client && (
+            <ClientTabs
+              t={t}
+              tab={tab}
+              change={(s) =>
+                navigate("client/" + client.id + (s ? "/" + s : ""))
+              }
+            />
+          )}
+          {client && tab ? (
+            <Records
+              key={client.id + tab}
+              {...{ client, t, lang, readOnly: external }}
+              kind={tab}
+            />
+          ) : (
+            (page === "home" || client) && (
+              <div className={"dashboard" + (client ? " client-overview" : "")}>
+                {client ? (
+                  <>
+                    <div className="client-reports">
+                      {report ? (
+                        <>
+                          <SourceChart
+                            source="gsc"
+                            active={gscMetrics}
+                            setActive={setGscMetrics}
+                            {...{ report, t, lang, days }}
+                          />
+                          <SourceChart
+                            source="ga"
+                            active={gaMetrics}
+                            setActive={setGaMetrics}
+                            {...{ report, t, lang, days }}
+                          />
+                        </>
+                      ) : (
+                        <div className="loading" />
+                      )}
+                    </div>
+                    <Reports
+                      key={"reports-" + client.id}
+                      {...{ client, t, lang, readOnly: external }}
+                    />
+                    <Shortcuts
+                      key={client.id}
+                      {...{ client, t, lang, readOnly: external }}
+                    />
+                  </>
+                ) : report ? (
+                  <Trend {...{ report, t, lang, days }} />
+                ) : (
+                  <div className="loading" />
+                )}
+                <Donut
+                  tasks={tasks}
+                  t={t}
+                  open={
+                    client
+                      ? undefined
+                      : (status) =>
+                          navigate(
+                            "board" +
+                              (status === undefined ? "" : "/" + status),
+                          )
+                  }
+                />
+                {client ? (
+                  <CustomerDetails
+                    {...actions}
+                    {...{ client, tasks, version, openTask }}
+                    sync={admin && !session.demo && !!(client.gsc || client.ga)}
+                  />
+                ) : (
+                  <>
+                    <ClientTable
+                      {...{ t, lang, projects, tasks, report, navigate }}
+                      short
+                    />
+                    <section className="card my">
+                      <div className="split">
+                        <h2>
+                          {t(
+                            "Moje zadania",
+                            "My tasks",
+                            "Mis tareas",
+                            "Meine Aufgaben",
+                            "Sarcinile mele",
+                          )}
+                        </h2>
+                        <button
+                          className="link"
+                          onClick={() => {
+                            toggleMe(true);
+                            navigate("board");
+                          }}
+                        >
+                          {all}
+                          <ArrowRight size={15} />
+                        </button>
+                      </div>
+                      {taskRows(mine.slice(0, 5))}
+                    </section>
+                  </>
+                )}
+              </div>
+            )
+          )}
+          {page === "clients" && (
+            <ClientTable {...{ t, lang, projects, tasks, report, navigate }} />
+          )}
+          {page === "board" && (
+            <Board
+              client={selectedClient}
+              selectClient={setBoardClient}
+              {...actions}
+              {...{ tasks, projects, navigate, openTask }}
+              {...{
+                company,
+                switchCompany,
+                allCompanies,
+                companies,
+                meMode,
+                toggleMe,
+              }}
+              key={company}
+              mode={id}
+            />
+          )}
+          {(page === "doc" || page === "template") && (
+            <Library
+              {...actions}
+              {...{ navigate, openTask }}
+              kind={page}
+              id={+id}
+              edit={(item) => open({ kind: page, item })}
+            />
+          )}
+          {page === "access" && admin && (
+            <Access
+              {...actions}
+              edit={(item) => open({ kind: "user", item })}
+            />
+          )}
+        </main>
+        {modal && (
+          <Dialog close={() => open()}>
+            {modal.kind === "settings" && (
+              <>
+                <h2>{settings}</h2>
+                <p>{user.email}</p>
+                <label>
+                  <Globe size={16} />{" "}
+                  {t("Język", "Language", "Idioma", "Sprache", "Limbă")}
+                  <select
+                    value={lang}
+                    onChange={(e) => setLang(e.target.value as Lang)}
+                  >
+                    {Object.entries(languages).map(([v, n]) => (
+                      <option key={v} value={v}>
+                        {n}
                       </option>
                     ))}
                   </select>
                 </label>
-              )}
-            {client && !external && (
-              <button
-                className="circle"
-                aria-label={edit}
-                title={edit}
-                onClick={() => open({ kind: "client", item: client })}
-              >
-                <Pencil size={17} />
-              </button>
+                <button className="btn" onClick={() => save("logout", {})}>
+                  <LogOut size={17} />
+                  {t(
+                    "Wyloguj się",
+                    "Log out",
+                    "Salir",
+                    "Abmelden",
+                    "Deconectare",
+                  )}
+                </button>
+              </>
             )}
-            {!external && (
-              <button
-                className="btn primary"
-                onClick={() =>
-                  showTask && projects.length
-                    ? openTask({
-                        client: cid || selectedClient || projects[0]?.id,
-                      })
-                    : open({
-                        kind:
-                          showTask || page === "clients"
-                            ? "client"
-                            : page === "access"
-                              ? "user"
-                              : page === "doc"
-                                ? "doc"
-                                : "template",
-                      })
-                }
-              >
-                <Plus size={19} />
-                {showTask && projects.length
-                  ? newTask
-                  : showTask || page === "clients"
-                    ? addClient
-                    : page === "access"
-                      ? t(
-                          "Nadaj dostęp",
-                          "Grant access",
-                          "Dar acceso",
-                          "Zugriff geben",
-                          "Acordă acces",
-                        )
-                      : page === "doc"
-                        ? t(
-                            "Nowa strona",
-                            "New page",
-                            "Nueva página",
-                            "Neue Seite",
-                            "Pagină nouă",
-                          )
-                        : t(
-                            "Nowy szablon",
-                            "New template",
-                            "Nueva plantilla",
-                            "Neue Vorlage",
-                            "Șablon nou",
-                          )}
-              </button>
-            )}
-          </div>
-        </header>
-
-        {client && (
-          <ClientTabs
-            t={t}
-            tab={tab}
-            change={(s) => navigate("client/" + client.id + (s ? "/" + s : ""))}
-          />
-        )}
-        {client && tab ? (
-          <Records
-            key={client.id + tab}
-            {...{ client, t, lang, readOnly: external }}
-            kind={tab}
-          />
-        ) : (
-          (page === "home" || client) && (
-            <div className={"dashboard" + (client ? " client-overview" : "")}>
-              {client ? (
-                <>
-                  <div className="client-reports">
-                    {report ? (
-                      <>
-                        <SourceChart
-                          source="gsc"
-                          active={gscMetrics}
-                          setActive={setGscMetrics}
-                          {...{ report, t, lang, days }}
-                        />
-                        <SourceChart
-                          source="ga"
-                          active={gaMetrics}
-                          setActive={setGaMetrics}
-                          {...{ report, t, lang, days }}
-                        />
-                      </>
-                    ) : (
-                      <div className="loading" />
-                    )}
-                  </div>
-                  <Shortcuts
-                    key={client.id}
-                    {...{ client, t, lang, readOnly: external }}
-                  />
-                </>
-              ) : report ? (
-                <Trend {...{ report, t, lang, days }} />
-              ) : (
-                <div className="loading" />
-              )}
-              <Donut
-                tasks={tasks}
-                t={t}
-                open={
-                  client
-                    ? undefined
-                    : (status) =>
-                        navigate(
-                          "board" + (status === undefined ? "" : "/" + status),
-                        )
-                }
-              />
-              {client ? (
-                <CustomerDetails
-                  {...actions}
-                  {...{ client, tasks, version, openTask }}
-                  sync={admin && !session.demo && !!(client.gsc || client.ga)}
+            {modal.kind === "search" && (
+              <>
+                <h2>{find}</h2>
+                <input
+                  autoFocus
+                  placeholder={find + "…"}
+                  value={query}
+                  onChange={(e) => search(e.target.value)}
                 />
-              ) : (
-                <>
-                  <ClientTable
-                    {...{ t, lang, projects, tasks, report, navigate }}
-                    short
-                  />
-                  <section className="card my">
-                    <div className="split">
-                      <h2>
-                        {t(
-                          "Moje zadania",
-                          "My tasks",
-                          "Mis tareas",
-                          "Meine Aufgaben",
-                          "Sarcinile mele",
-                        )}
-                      </h2>
-                      <button
-                        className="link"
-                        onClick={() => {
-                          toggleMe(true);
-                          navigate("board");
-                        }}
-                      >
-                        {all}
-                        <ArrowRight size={15} />
-                      </button>
-                    </div>
-                    {taskRows(mine.slice(0, 5))}
-                  </section>
-                </>
-              )}
-            </div>
-          )
-        )}
-        {page === "clients" && (
-          <ClientTable {...{ t, lang, projects, tasks, report, navigate }} />
-        )}
-        {page === "board" && (
-          <Board
-            client={selectedClient}
-            selectClient={setBoardClient}
-            {...actions}
-            {...{ tasks, projects, navigate, openTask }}
-            {...{
-              company,
-              switchCompany,
-              allCompanies,
-              companies,
-              meMode,
-              toggleMe,
-            }}
-            key={company}
-            mode={id}
-          />
-        )}
-        {(page === "doc" || page === "template") && (
-          <Library
-            {...actions}
-            {...{ navigate, openTask }}
-            kind={page}
-            id={+id}
-            edit={(item) => open({ kind: page, item })}
-          />
-        )}
-        {page === "access" && admin && (
-          <Access {...actions} edit={(item) => open({ kind: "user", item })} />
-        )}
-      </main>
-      {modal && (
-        <Dialog close={() => open()}>
-          {modal.kind === "settings" && (
-            <>
-              <h2>{settings}</h2>
-              <p>{user.email}</p>
-              <label>
-                <Globe size={16} />{" "}
-                {t("Język", "Language", "Idioma", "Sprache", "Limbă")}
-                <select
-                  value={lang}
-                  onChange={(e) => setLang(e.target.value as Lang)}
-                >
-                  {Object.entries(languages).map(([v, n]) => (
-                    <option key={v} value={v}>
+                {menu
+                  .filter((n) => matches(n[1]))
+                  .map(([k, n, Icon]) => (
+                    <button
+                      className="result"
+                      key={k}
+                      onClick={() => navigate(k)}
+                    >
+                      <Icon />
                       {n}
-                    </option>
+                    </button>
                   ))}
-                </select>
-              </label>
-              <button className="btn" onClick={() => save("logout", {})}>
-                <LogOut size={17} />
-                {t(
-                  "Wyloguj się",
-                  "Log out",
-                  "Salir",
-                  "Abmelden",
-                  "Deconectare",
-                )}
-              </button>
-            </>
-          )}
-          {modal.kind === "search" && (
-            <>
-              <h2>{find}</h2>
-              <input
-                autoFocus
-                placeholder={find + "…"}
-                value={query}
-                onChange={(e) => search(e.target.value)}
+                {projects
+                  .filter((c) => matches(c.name + " " + c.domain))
+                  .map((c) => (
+                    <button
+                      className="result"
+                      key={c.id}
+                      onClick={() => navigate("client/" + c.id)}
+                    >
+                      <UsersRound />
+                      {c.name}
+                    </button>
+                  ))}
+                {data.pages
+                  .filter((d) => matches(d.title + " " + d.body))
+                  .map((d) => (
+                    <button
+                      className="result"
+                      key={d.id}
+                      onClick={() => navigate(d.kind + "/" + d.id)}
+                    >
+                      <BookOpen />
+                      {d.title}
+                    </button>
+                  ))}
+                {taskRows(tasks.filter((k) => matches(k.title)).slice(0, 40))}
+              </>
+            )}
+            {modal.kind === "bell" && (
+              <>
+                <h2>{bell}</h2>
+                {taskRows(mine.slice(0, 15))}
+              </>
+            )}
+            {modal.kind === "user" && (
+              <AccessForm {...actions} item={modal.item} />
+            )}
+            {modal.kind === "client" && (
+              <ClientForm
+                {...actions}
+                companies={companies}
+                demo={session.demo}
+                company={company}
+                item={modal.item}
               />
-              {menu
-                .filter((n) => matches(n[1]))
-                .map(([k, n, Icon]) => (
-                  <button
-                    className="result"
-                    key={k}
-                    onClick={() => navigate(k)}
-                  >
-                    <Icon />
-                    {n}
-                  </button>
-                ))}
-              {projects
-                .filter((c) => matches(c.name + " " + c.domain))
-                .map((c) => (
-                  <button
-                    className="result"
-                    key={c.id}
-                    onClick={() => navigate("client/" + c.id)}
-                  >
-                    <UsersRound />
-                    {c.name}
-                  </button>
-                ))}
-              {data.pages
-                .filter((d) => matches(d.title + " " + d.body))
-                .map((d) => (
-                  <button
-                    className="result"
-                    key={d.id}
-                    onClick={() => navigate(d.kind + "/" + d.id)}
-                  >
-                    <BookOpen />
-                    {d.title}
-                  </button>
-                ))}
-              {taskRows(tasks.filter((k) => matches(k.title)).slice(0, 40))}
-            </>
-          )}
-          {modal.kind === "bell" && (
-            <>
-              <h2>{bell}</h2>
-              {taskRows(mine.slice(0, 15))}
-            </>
-          )}
-          {modal.kind === "user" && (
-            <AccessForm {...actions} item={modal.item} />
-          )}
-          {modal.kind === "client" && (
-            <ClientForm
-              {...actions}
-              companies={companies}
-              demo={session.demo}
-              company={company}
-              item={modal.item}
-            />
-          )}
-          {modal.kind === "task" && (
-            <TaskForm
-              {...actions}
-              data={{ ...data, clients: projects }}
-              item={modal.item}
-            />
-          )}
-          {(modal.kind === "doc" || modal.kind === "template") && (
-            <DocForm {...actions} kind={modal.kind} item={modal.item} />
-          )}
-          {error && <p className="error">{error}</p>}
-        </Dialog>
-      )}
-      {!modal && error && (
-        <button className="toast error" onClick={() => fail("")}>
-          {error} ×
-        </button>
-      )}
-      {notice && (
-        <div className="toast">
-          <CircleCheck size={18} />
-          {notice}
-        </div>
-      )}
-      {busy && (
-        <div className="saving">
-          <RefreshCw />
-        </div>
-      )}
-    </div>
+            )}
+            {modal.kind === "task" && (
+              <TaskForm
+                {...actions}
+                data={{
+                  ...data,
+                  clients:
+                    modal.item?.client && !ids.has(modal.item.client)
+                      ? data.clients
+                      : projects,
+                }}
+                item={modal.item}
+              />
+            )}
+            {(modal.kind === "doc" || modal.kind === "template") && (
+              <DocForm {...actions} kind={modal.kind} item={modal.item} />
+            )}
+            {error && <p className="error">{error}</p>}
+          </Dialog>
+        )}
+        {!modal && error && (
+          <button className="toast error" onClick={() => fail("")}>
+            {error} ×
+          </button>
+        )}
+        {notice && (
+          <div className="toast">
+            <CircleCheck size={18} />
+            {notice}
+          </div>
+        )}
+        {busy && (
+          <div className="saving">
+            <RefreshCw />
+          </div>
+        )}
+      </div>
+    </TimeProvider>
   );
 }
 createRoot(document.getElementById("root")!).render(<Root />);

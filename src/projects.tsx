@@ -35,7 +35,7 @@ import { Submit, Article } from "./forms";
 type Props = { t: T; lang: Lang; client: Client; readOnly: boolean };
 type Shortcut = { key: string; name: string; default: string; url: string };
 type Entry = { id: number; revision: number };
-type Content = Entry & {
+export type Content = Entry & {
   title: string;
   keyword: string;
   body: string;
@@ -79,7 +79,7 @@ const palette: Record<string, string> = {
   gtm: "#4285f4",
   bing: "#109caa",
 };
-const statusNames = (t: T) => [
+export const statusNames = (t: T) => [
   t("Zaplanowane", "Planned", "Planificado", "Geplant", "Planificat"),
   t("W pisaniu", "Writing", "En redacción", "In Arbeit", "În redactare"),
   t("Napisane", "Written", "Redactado", "Geschrieben", "Redactat"),
@@ -142,7 +142,7 @@ const plan = (t: T) =>
     "Plan editorial",
   );
 
-function useRequest(t: T) {
+export function useRequest(t: T) {
   const [busy, wait] = useState(false),
     [error, fail] = useState("");
   async function run<R>(action: () => Promise<R>): Promise<R | undefined> {
@@ -630,7 +630,7 @@ type EditorProps = Props & {
   remove?(): void;
 };
 
-function ContentForm({
+export function ContentForm({
   t,
   value: v,
   readOnly,

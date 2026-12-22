@@ -725,13 +725,14 @@ header small {
 .keys {
   display: grid;
   grid-template-columns: 1fr 1fr;
-  gap: 15px 8%;
+  gap: 10px 7%;
 }
 .keys button {
   justify-content: flex-start;
+  text-align: left;
   font-size: 12.5px;
   color: #555d71;
-  white-space: nowrap;
+  overflow-wrap: anywhere;
   gap: 8px;
 }
 .keys b {
@@ -1112,56 +1113,147 @@ details label {
     padding-inline: 5px;
   }
 }
+.board-arrows {
+  margin-left: auto;
+  gap: 6px;
+}
+.board-arrows button {
+  width: 34px;
+  height: 34px;
+  border-radius: 10px;
+}
+.board-arrows button:disabled {
+  opacity: 0.42;
+}
 .board {
   display: grid;
-  gap: 15px;
-  grid-template-columns: repeat(4, minmax(0, 1fr));
+  grid-auto-flow: column;
+  grid-auto-columns: minmax(224px, 1fr);
+  gap: 12px;
+  overflow-x: auto;
   align-items: start;
+  padding-bottom: 12px;
+  scrollbar-color: #c8ccda transparent;
+  overscroll-behavior-x: contain;
 }
 .column {
-  background: #eeefef;
-  border-radius: 16px;
-  padding: 12px;
-  min-height: 280px;
+  --stage-text: color-mix(in srgb, var(--stage) 70%, #121527);
+  min-width: 0;
+  background: color-mix(in srgb, var(--stage) 6%, white);
+  border: 1px solid color-mix(in srgb, var(--stage) 13%, white);
+  border-radius: 15px;
+  padding: 10px 8px 7px;
+  transition: background 0.15s;
 }
-.column > .split {
-  margin: 3px 2px 15px;
+.column[data-status="0"] {
+  background: #eeeeef;
+  border-color: #e7e7e9;
+}
+.column-heading {
+  margin: 0 3px 8px;
+  min-height: 25px;
+  gap: 4px;
 }
 .column .row {
   gap: 7px;
 }
-.column.over {
-  background: #e2e5ff;
+.column-heading strong {
+  background: var(--stage);
+  color: white;
+  font: 650 10.5px/1.35 Inter;
+  text-transform: uppercase;
+  letter-spacing: 0.015em;
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  padding: 4px 6px;
+  border-radius: 7px;
 }
-.single {
-  display: block;
+.column-heading .lucide {
+  stroke-width: 2.15;
 }
-.single .column {
+.column[data-status="0"] .column-heading strong {
+  background: #dfe0e4;
+  color: #363945;
+}
+.column[data-status="4"] .column-heading strong {
+  background: #29e4dc;
+  color: #083f43;
+}
+.column[data-status="2"] .column-heading strong {
+  color: #402a05;
+}
+.column-heading em {
+  font-size: 12px;
+  font-weight: 600;
+  background: none;
+  color: var(--stage-text);
+  padding: 0;
+}
+.column-heading .plain {
+  color: var(--stage-text);
+  width: 22px;
+  height: 22px;
+  border-radius: 6px;
+}
+.column-tasks {
+  overflow-y: auto;
+  max-height: clamp(245px, calc(100dvh - 355px), 1000px);
+  scrollbar-width: thin;
+  scrollbar-color: color-mix(in srgb, var(--stage) 35%, transparent) transparent;
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(235px, 1fr));
-  gap: 15px;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 8px;
 }
-.single .split {
-  grid-column: 1/-1;
+.add-ticket {
+  width: 100%;
+  padding: 8px;
+  justify-content: flex-start;
+  gap: 6px;
+  font-size: 13px;
+  font-weight: 550;
+  color: var(--stage-text);
+  border-radius: 8px;
+}
+.column-tasks:not(:empty) + .add-ticket {
+  margin-top: 5px;
+}
+.add-ticket:hover,
+.column-heading .plain:hover {
+  background: color-mix(in srgb, var(--stage) 10%, transparent);
+}
+.column.over {
+  background: color-mix(in srgb, var(--stage) 16%, white);
+  border-color: var(--stage);
+  min-height: 200px;
+}
+.board.single {
+  display: block;
+  overflow: visible;
+}
+.single .column-tasks {
+  max-height: none;
+  overflow: visible;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 235px), 1fr));
 }
 .ticket {
   cursor: grab;
   width: 100%;
   display: block;
-  padding: 15px;
+  padding: 12px;
   text-align: left;
-  border-radius: 14px;
-  margin-bottom: 10px;
+  border-radius: 12px;
   overflow-wrap: anywhere;
+  border-color: #12152712;
 }
 .ticket strong {
   display: block;
-  margin: 15px 0 18px;
-  font: 700 15px/1.5 Jakarta;
+  margin: 10px 0 15px;
+  font: 700 14px/1.4 Jakarta;
 }
 .ticket .logo {
-  width: 23px;
-  height: 23px;
+  width: 21px;
+  height: 21px;
   border-radius: 6px;
 }
 .ticket .logo svg {
@@ -1169,6 +1261,33 @@ details label {
 }
 .ticket .split small {
   font-size: 11px;
+}
+.ticket .split small:first-child {
+  flex-shrink: 0;
+}
+.ticket .split small:last-child {
+  text-align: right;
+}
+@media (max-width: 600px) {
+  .board {
+    grid-auto-columns: min(83%, 290px);
+  }
+  .column-tasks {
+    max-height: clamp(245px, calc(100dvh - 440px), 640px);
+  }
+  .filters select {
+    min-width: 110px;
+  }
+  .filters .me-mode {
+    padding-inline: 7px;
+  }
+  .board-arrows {
+    gap: 3px;
+  }
+  .board-arrows button {
+    width: 29px;
+    height: 32px;
+  }
 }
 .library {
   display: grid;
@@ -1288,9 +1407,6 @@ details label {
   .actions {
     gap: 7px;
   }
-  .board {
-    grid-template-columns: repeat(2, 1fr);
-  }
 }
 @media (max-width: 1100px) {
   .progress b {
@@ -1383,8 +1499,7 @@ details label {
   .stat strong {
     font-size: 29px;
   }
-  .library,
-  .board {
+  .library {
     grid-template-columns: 1fr;
   }
   .progress b {

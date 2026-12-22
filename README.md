@@ -32,6 +32,30 @@ Przy pracy nad frontendem pozostaw serwer FastAPI na porcie 8000 i w drugim term
 - Język interfejsu zmienia się w ustawieniach i zapisuje lokalnie w przeglądarce. Język kontaktu wybiera się w formularzu klienta. Treści wpisane przez użytkowników są wyświetlane w oryginale.
 - Ctrl+K otwiera wyszukiwanie. Kliknięcie karty wskaźnika zmienia wykres. W Kanbanie przeciągnij kartę do innej kolumny lub zmień jej status w edytorze. Baza wiedzy obsługuje foldery, strony Markdown i podgląd formatowania.
 
+## Kanban
+
+Kolejność etapów to **Zaplanowane → Do zlecenia → W trakcie → Do akceptacji → Do poprawy → Zrealizowane → Zamknięte**. Każdą kartę można przenieść bezpośrednio do wybranej kolumny. W formularzu zadania dostępna jest ta sama lista statusów. Przyciski w kolumnie tworzą zadanie na danym etapie.
+
+Strzałki przy filtrach przewijają tablicę w poziomie. Możesz też przesuwać ją na ekranie dotykowym. Kliknięcie statusu na wykresie otwiera jego kolumnę, a opcja „Wszystkie statusy” przywraca pełną tablicę.
+
+Zrealizowane i zamknięte zadania wliczają się do postępu klienta. Oba statusy są pomijane na liście otwartych zadań i w przypomnieniach. Zaznaczenie pola przy zadaniu na pulpicie oznacza je jako zrealizowane. Poprzednie statusy „Do zrobienia” i „Ukończone” zachowują swoje identyfikatory jako „Zaplanowane” i „Zrealizowane”.
+
+## Czas pracy
+
+Administrator i pracownicy mogą uruchomić licznik na karcie Kanbanu lub w szczegółach zapisanego zadania. Na karcie widnieje łączny czas zespołu. Górny pasek pokazuje czas Twojej bieżącej sesji i pozwala ją zatrzymać z dowolnego widoku. Klienci nie mają dostępu do pomiarów ani historii.
+
+Każde konto może mieć jeden aktywny licznik. Uruchomienie kolejnego zapisuje poprzednią sesję. Pomiar trwa po zamknięciu przeglądarki i wylogowaniu. Przeniesienie zadania do „Zrealizowane” lub „Zamknięte” zatrzymuje wszystkie jego liczniki. Usunięcie zadania usuwa również jego historię czasu.
+
+W szczegółach zadania wybierz „Dodaj czas”, aby wpisać minuty lub czas w formacie `GG:MM` albo `GG:MM:SS`. „Historia” pokazuje sumy według osób oraz poszczególne sesje. Każdy może poprawiać i usuwać wyłącznie własne zakończone wpisy.
+
+## Strefa SEO
+
+Sekcja SEO w bocznym menu jest przeznaczona dla administratora i pracowników. Uwzględnia firmę wybraną na górnym pasku i uprawnienia zalogowanego użytkownika.
+
+- **Content** łączy plany treści klientów w jednej liście. Wybierz klienta, status albo wpisz frazę. Kliknij tytuł, aby edytować treść, lub nazwę klienta, by otworzyć jego plan. W obu widokach pracujesz na tych samych wpisach.
+- **Linki zewnętrzne** służą do ręcznego śledzenia linków przychodzących. Wpisz pełny URL wydawcy oraz docelową podstronę klienta. Możesz określić tekst linku, rel, datę, status i notatki dla zespołu. Statusy aktualizuje zespół. Rejestr nie sprawdza automatycznie publikacji.
+- **Narzędzia SEO** zawierają orientacyjny podgląd wyniku wyszukiwania z licznikami znaków, usuwanie powtarzających się fraz i sortowanie listy. Dane w tych dwóch narzędziach są robocze i pozostają w widoku do czasu jego zamknięcia. Możesz skopiować wynik. Skróty po prawej są wspólne z kartą wybranego klienta.
+
 ## Karta klienta
 
 - **Przegląd** zawiera dwa niezależne wykresy. W Google Search Console można wybierać kliknięcia, wyświetlenia, CTR i pozycję. W GA4 dostępne są sesje i kluczowe zdarzenia. Kliknij kafelki, aby przełączyć serie. Każda ma własną skalę. Mniejsza liczba pozycji jest wyżej. Przy trzech lub czterech seriach wartości odczytasz po wskazaniu dnia albo po ustawieniu fokusu na wykresie i naciśnięciu strzałki. Procent pod każdą wartością porównuje wynik z poprzednim okresem.
@@ -39,6 +63,16 @@ Przy pracy nad frontendem pozostaw serwer FastAPI na porcie 8000 i w drugim term
 - **Plan treści** przechowuje tytuły, frazy, terminy publikacji, docelowe adresy, odnośniki do dokumentów oraz brief lub tekst. Etapy obejmują planowanie, pisanie, napisany tekst, akceptację i publikację. Status można zmienić w edycji wpisu. Lista umożliwia wyszukiwanie i filtrowanie.
 - **Podstrony** dodaje się ręcznie, do 500 wierszy w jednej operacji. Wklejaj pełne adresy z domeny projektu lub ścieżki zaczynające się od ukośnika. System pomija duplikaty oraz fragmenty po znaku #. Jeden błędny adres wstrzymuje zapis całej paczki. Po wybraniu wiersza uzupełnij proponowane meta title i meta description, dodaj własne pozycje, odhacz wykonane prace i wybierz **Zapisz**. Każda podstrona ma osobne komentarze, które wysyła się niezależnie od zapisu listy zmian.
 - Pracownicy przypisani do firmy i administrator zarządzają wpisami. Klient widzi także szkice, briefy, listy optymalizacji i komentarze we własnym projekcie. Może dodać komentarz do podstrony. Usunięcie podstrony z CRM usuwa jej lokalne komentarze. CRM nie wprowadza zmian na stronie WWW.
+
+### Podgląd raportów SEO
+
+Na karcie klienta w **Przeglądzie** sekcja **Raport SEO** otwiera raport za najnowszy zapisany miesiąc. Lista pozwala przejść do archiwum. Możesz powiększyć raport lub otworzyć go w nowej karcie. Miesiąc raportu jest niezależny od zakresu wykresów GSC i GA4.
+
+1. W Google Data Studio (Looker Studio) skonfiguruj dostęp dla klienta i [włącz osadzanie raportu](https://docs.cloud.google.com/data-studio/embed-a-report). Przy prywatnym raporcie odbiorca musi być zalogowany do odpowiedniego konta Google.
+2. Jako administrator lub pracownik przypisany do firmy kliknij **+** w sekcji **Raport SEO**, wybierz miesiąc i wklej adres do osadzenia, np. `https://lookerstudio.google.com/embed/reporting/ID/page/STRONA`. Wklej tylko URL. Po zapisaniu klient od razu zobaczy podgląd.
+3. Na miesiąc przypada jeden link. Ołówek umożliwia zmianę miesiąca, poprawienie adresu i usunięcie wpisu z CRM. CRM przechowuje linki, więc zmiany w źródłowym raporcie będą widoczne też w archiwum. Dla historycznych wyników ustal okres w samym raporcie lub dodawaj osobne raporty dla kolejnych miesięcy.
+
+Wyłącznie w trybie demo, zanim dodasz pierwszy link, CRM pokazuje przykładowe raporty za maksymalnie trzy ostatnie pełne miesiące z danymi demonstracyjnymi.
 
 ## Prawdziwe konta i dane
 

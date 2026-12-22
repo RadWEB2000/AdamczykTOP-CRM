@@ -61,6 +61,19 @@ def test_task(browser):
     assert row["status"]==2
     assert browser.delete("/api/tasks/"+str(k["id"])).status_code==200
 
+def test_kanban_stages(browser):
+    login(browser,"anna")
+    task = dict(client=1,title="Workflow",owner="anna@example.com",due="2026-12-01",status=0)
+    task["id"]=browser.post("/api/tasks",json=task).json()
+    for status in (0,4,1,2,5,3,6):
+        assert browser.post("/api/tasks",json={**task,"status":status}).status_code==200
+        saved=next(row for row in browser.get("/api/workspace").json()["tasks"] if row["id"]==task["id"])
+        assert saved["status"]==status
+    for status in (-1,7):
+        assert browser.post("/api/tasks",json={**task,"status":status}).status_code==422
+    login(browser,"julia")
+    assert any(k["id"]==task["id"] and k["status"]==6 for k in browser.get("/api/workspace").json()["tasks"])
+
 def test_companies(browser):
     login(browser, "radek")
     member = dict(name="Test", role="staff",email="test@example.com",companies=["3mindset","Baltic Digital"])
@@ -147,6 +160,164 @@ def test_content_and_links(browser):
     assert browser.get(path).json()["body"]=="Treść"
     assert browser.post(root+"/content",json=article).status_code==403
     assert browser.put(root+"/links",json={"drive":""}).status_code==403
+
+def test_seo_workspace(browser):
+    login(browser,"radek")
+    article = {"title":"Brief","status":0}
+    assert browser.post("/api/projects/1/content", json=article).status_code==200
+    assert browser.post("/api/projects/2/content", json=article).status_code==200
+    assert browser.get("/api/seo/content?company=3mindset").json()["counts"]=={"0":1}
+    link=dict(source="https://publisher.example/blog",target="/oferta",anchor="Test",
+              status=1,rel="sponsored",notes="Internal")
+    path="/api/seo/backlinks"
+    for bad in [{"target":"https://other.example/"},{"source":"https://nordichome.pl/"}]:
+        assert browser.post(path+"/1", json={**link,**bad}).status_code==422
+    key=browser.post(path+"/1",json=link).json()
+    item=f"{path}/1/{key}"
+    assert browser.get(item).json()["target"]=="https://nordichome.pl/oferta"
+    assert browser.put(item,json={**link,"status":2}).json()==2
+    assert browser.get(path+"?status=2&q=publisher").json()["counts"]=={"2":1}
+    assert browser.get(path+"?cid=2").json()["rows"]==[]
+    assert browser.put("/api/users/companies",json={"email":"anna@example.com",
+                                                     "companies":["3mindset"]}).status_code==200
+    login(browser,"anna")
+    assert browser.get(path).json()["rows"]==[]
+    assert browser.get("/api/seo/content").json()["counts"]=={"0":1}
+    assert browser.get(item).status_code==403
+    assert browser.put(item,json=link).status_code==403
+    assert browser.delete(item+"?revision=2").status_code==403
+    login(browser,"julia")
+    assert browser.get(path).status_code==403
+    assert browser.get("/api/seo/content").status_code==403
+    assert browser.get(item).status_code==403
+    login(browser,"radek")
+    assert browser.delete(item+"?revision=1").status_code==409
+    assert browser.delete(item+"?revision=2").status_code==200
+
+def test_offers(browser):
+    path="/api/offers"
+    login(browser,"radek")
+    line=dict(service="Audyt",price=12345,quantity=3,period="once")
+    offer=dict(company="Adamczyk.TOP",recipient="Prospect",domain="example.com",
+               title="SEO",expires="2027-01-31",currency="PLN",lines=[line])
+    for lines in [[],[{**line,"price":-1}],[{**line,"quantity":1.5}]]:
+        assert browser.post(path,json={**offer,"lines":lines}).status_code==422
+    key=browser.post(path,json=offer).json()["id"]
+    item=f"{path}/{key}"
+    assert browser.get(item).json()["lines"]==[line]
+    assert browser.get(path+"?q=prosp").json()["rows"][0]["id"]==key
+    assert browser.get(path+"?company=3mindset").json()["rows"]==[]
+    assert browser.put(item,json=offer).json()["revision"]==2
+    assert browser.put(item,json=offer).status_code==409
+    assert browser.delete(item+"?revision=1").status_code==409
+    browser.put("/api/users/companies",json={"email":"anna@example.com","companies":["3mindset"]})
+    login(browser,"anna")
+    assert browser.get(path).json()["rows"]==[]
+    assert browser.get(item).status_code==404
+    assert browser.post(path,json=offer).status_code==403
+    assert browser.put(item,json={**offer,"company":"3mindset","revision":2}).status_code==409
+    assert browser.delete(item+"?revision=2").status_code==409
+    assert browser.post(path,json={**offer,"company":"3mindset"}).status_code==200
+    login(browser,"julia")
+    assert browser.get(path).status_code==403
+    assert browser.get(item).status_code==403
+    assert browser.post(path,json=offer).status_code==403
+    login(browser,"radek")
+    assert browser.delete(item+"?revision=2").status_code==200
+    assert browser.get(item).status_code==404
+
+
+def test_client_reports(browser, monkeypatch):
+    path="/api/projects/1/reports"
+    login(browser,"radek")
+    samples=browser.get(path).json()
+    assert len(samples)==3 and samples[0]["sample"]["clicks"]>0
+    url="https://lookerstudio.google.com/reporting/abc-123/page/p_X?params=%7B%7D"
+    report=dict(month="2026-11",url=url)
+    for bad in [url.replace(".com",".com.evil.test"), url.replace("https","http"),
+                "https://lookerstudio.google.com/other", "<iframe></iframe>"]:
+        assert browser.post(path,json={**report,"url":bad}).status_code==422
+    assert browser.post(path,json={**report,"month":"2026-13"}).status_code==422
+    key=browser.post(path,json=report).json()
+    assert browser.post(path,json=report).status_code==409
+    assert browser.post(path,json={**report,"month":"2026-10"}).status_code==200
+    item=f"{path}/{key}"
+    login(browser,"julia")
+    rows=browser.get(path).json()
+    assert [r["month"] for r in rows]==["2026-11","2026-10"]
+    assert rows[0]["url"]==url.replace("/reporting/","/embed/reporting/")
+    assert browser.get("/api/projects/2/reports").status_code==403
+    assert browser.post(path,json=report).status_code==403
+    assert browser.put(item,json=report).status_code==403
+    assert browser.delete(item+"?revision=1").status_code==403
+    login(browser,"radek")
+    assert browser.put("/api/users/companies",json={"email":"anna@example.com",
+                                                     "companies":["3mindset"]}).status_code==200
+    login(browser,"anna")
+    assert browser.get(path).status_code==403
+    assert browser.post(path,json=report).status_code==403
+    assert browser.delete(f"/api/projects/2/reports/{key}?revision=1").status_code==409
+    monkeypatch.setattr(db,"demo",False)
+    assert browser.get("/api/projects/2/reports").json()==[]
+    login(browser,"radek")
+    assert browser.put(item,json={**report,"url":rows[0]["url"]}).json()==2
+    assert browser.delete(item+"?revision=1").status_code==409
+    assert browser.delete(item+"?revision=2").status_code==200
+    assert browser.get(path).json()[0]["month"]=="2026-10"
+
+
+def test_time_switch_and_permissions(browser,monkeypatch):
+    stamp=[100000]
+    monkeypatch.setattr(main.tracking,"now",lambda:stamp[0])
+    login(browser,"radek")
+    first=browser.post("/api/time/1/start").json()
+    stamp[0]+=10500
+    assert browser.post("/api/time/1/start").json()==first
+    second=browser.post("/api/time/2/start").json()
+    snapshot=browser.get("/api/time").json()
+    assert snapshot["totals"]=={"1":10500}
+    assert [r["task"] for r in snapshot["active"]]==[2]
+    login(browser,"anna")
+    assert browser.post("/api/time/2/stop",json=dict(entry=second)).status_code==409
+    assert browser.delete(f"/api/time/1/entries/{first}").status_code==404
+    assert browser.put(f"/api/time/1/entries/{first}",json={"seconds":5}).status_code==404
+    assert browser.post("/api/time/1/start").status_code==200
+    assert len(browser.get("/api/time").json()["active"])==2
+    history=browser.get("/api/time/1").json()
+    assert len({row["person"] for row in history})==2
+    assert all("email" not in row for row in history)
+    stamp[0]+=3200
+    login(browser,"radek")
+    assert browser.post("/api/time/2/stop",json=dict(entry=second)).status_code==200
+    assert browser.get("/api/time/2").json()[0]["duration"]==3200
+    assert browser.put("/api/users/companies",json={"email":"anna@example.com",
+                                                    "companies":["3mindset"]}).status_code==200
+    login(browser,"anna")
+    assert browser.get("/api/time").json()["active"]==[]
+    assert browser.get("/api/time").json()["totals"]=={"2":3200}
+    assert browser.get("/api/time/1").status_code==403
+    assert browser.post("/api/time/1/start").status_code==403
+    login(browser,"julia")
+    assert browser.get("/api/time").status_code==403
+    assert browser.get("/api/time/1").status_code==403
+    assert browser.post("/api/time/1/start").status_code==403
+
+
+def test_time_manual_finish_and_delete(browser):
+    login(browser,"anna")
+    path="/api/time/1"
+    entry=browser.post(path+"/entries",json={"seconds":1200}).json()
+    assert browser.put(f"{path}/entries/{entry}",json={"seconds":3600}).status_code==200
+    assert browser.get("/api/time").json()["totals"]["1"]==3600000
+    assert browser.delete(f"{path}/entries/{entry}").status_code==200
+    assert browser.post(path+"/entries",json={"seconds":0}).status_code==422
+    browser.post(path+"/start")
+    task=next(t for t in browser.get("/api/workspace").json()["tasks"] if t["id"]==1)
+    browser.post("/api/tasks",json={**task,"status":3})
+    assert browser.get("/api/time").json()["active"]==[]
+    assert len(browser.get(path).json())==1
+    assert browser.delete("/api/tasks/1").status_code==200
+    assert browser.get("/api/time").json()["totals"]=={}
 
 def test_google(browser,monkeypatch):
     monkeypatch.setattr(main,"demo",False)

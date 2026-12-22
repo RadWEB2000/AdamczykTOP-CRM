@@ -1,0 +1,285 @@
+.offers header,
+.offers header .row,
+.offer-toolbar,
+.offer-toolbar .row,
+.offer-head {
+  flex-wrap: wrap;
+}
+.offer-layout {
+  display: grid;
+  grid-template-columns: minmax(0, 1.08fr) minmax(0, 1fr);
+  gap: var(--g);
+  align-items: start;
+}
+.offer-fields {
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  display: grid;
+  gap: var(--g);
+}
+.offer-fields h2 {
+  margin-bottom: 18px;
+}
+.offer-grid,
+.offer-line {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 15px 12px;
+}
+.offer-fields .wide {
+  grid-column: 1/-1;
+}
+.offer-fields select {
+  text-overflow: ellipsis;
+}
+.offer-fields .link {
+  color: var(--blue);
+  font-weight: 550;
+  font-size: 13px;
+  margin: 6px 0;
+}
+.offer-line {
+  grid-template-columns: minmax(66px, 0.55fr) 1fr 1.3fr;
+  border-top: 1px solid var(--border);
+  padding: 16px 0;
+  gap: 10px;
+}
+.offer-line label {
+  font-size: 12px;
+  color: var(--muted);
+}
+.offer-line input,
+.offer-line select {
+  padding-inline: 10px;
+  color: var(--ink);
+}
+.offer-line button:disabled {
+  opacity: 0.35;
+}
+.offer-notes {
+  display: block;
+  margin-top: 18px;
+}
+.offer-presets {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 7px;
+  margin-bottom: 16px;
+}
+.offer-presets button {
+  border: 1px solid #e1e4ff;
+  background: #f6f7ff;
+  color: var(--blue);
+  font-size: 12px;
+  border-radius: 20px;
+  gap: 4px;
+  padding: 7px 10px;
+  font-weight: 550;
+}
+.offer-presets button:hover {
+  background: #e8ebff;
+}
+.offer-side {
+  position: sticky;
+  top: 93px;
+  display: grid;
+  min-width: 0;
+  gap: 14px;
+}
+.offer-toolbar > span {
+  font-size: 13px;
+  color: var(--muted);
+  gap: 6px;
+}
+.offer-toolbar .btn {
+  padding: 0 12px;
+  gap: 7px;
+  height: 39px;
+}
+.offer-sheet {
+  overflow-wrap: anywhere;
+  padding: clamp(20px, 2.1vw, 36px);
+  font-size: 13px;
+}
+.offer-head {
+  color: var(--muted);
+  font-size: 12px;
+}
+.offer-head .brand {
+  color: var(--ink);
+  font-size: 18px;
+}
+.offer-head .brand svg {
+  width: 24px;
+}
+.offer-hero {
+  margin: 24px 0;
+  padding: 22px;
+  border-radius: 15px;
+  background: linear-gradient(110deg, #f1f3ff, #e7eaff);
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+.offer-hero h2 {
+  font: 650 clamp(25px, 2vw, 34px)/1.07 Bricolage;
+  letter-spacing: -0.04em;
+  color: #303dd7;
+  margin-bottom: 13px;
+}
+.offer-hero strong {
+  font-size: 16px;
+}
+.offer-hero small {
+  margin-top: 9px;
+}
+.offer-sheet h3 {
+  margin: 20px 0 6px;
+  font-size: 14px;
+}
+.quote-item {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  padding: 14px 0;
+  gap: 12px;
+  border-bottom: 1px solid var(--border);
+}
+.quote-item small {
+  margin-top: 5px;
+}
+.quote-item > b,
+.offer-totals b {
+  font-variant-numeric: tabular-nums;
+  flex-shrink: 0;
+  max-width: 56%;
+  text-align: right;
+}
+.offer-totals {
+  margin-top: 16px;
+}
+.offer-totals .split {
+  padding: 6px 0;
+  font-weight: 550;
+}
+.offer-totals b {
+  font: 700 19px/1.2 Bricolage;
+  color: var(--blue);
+}
+.offer-totals small {
+  text-align: right;
+  margin-top: 5px;
+}
+.offer-sheet p {
+  white-space: pre-wrap;
+  line-height: 1.55;
+}
+.offer-archive button {
+  width: 100%;
+  text-align: left;
+  padding: 14px 0;
+  border-bottom: 1px solid var(--border);
+  overflow-wrap: anywhere;
+}
+.offer-archive button:hover {
+  color: var(--blue);
+}
+.offer-archive small {
+  margin-top: 6px;
+}
+@media screen and (max-width: 1120px) {
+  .offer-toolbar .btn {
+    padding-inline: 10px;
+    font-size: 12px;
+  }
+  .offer-layout {
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  }
+}
+@media screen and (max-width: 815px) {
+  .offer-layout {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .offer-side {
+    position: static;
+  }
+  .offers h1 {
+    width: 100%;
+  }
+}
+@media screen and (max-width: 490px) {
+  .offer-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .offer-line {
+    grid-template-columns: 1fr 1.6fr;
+  }
+  .offer-line label:last-child {
+    grid-column: 1/-1;
+  }
+  .offer-side {
+    gap: 10px;
+  }
+  .offer-toolbar .row {
+    gap: 6px;
+  }
+  .offer-hero {
+    padding: 17px;
+  }
+  .offer-totals b {
+    font-size: 17px;
+  }
+}
+@media print {
+  html:has(.offer-sheet),
+  body:has(.offer-sheet) {
+    background: white !important;
+    height: auto !important;
+    overflow: visible !important;
+    margin: 0;
+  }
+  .app:has(.offers) > :not(main),
+  main:has(.offers) > :not(.offers),
+  .offers > header,
+  .offer-fields,
+  .offer-side > :not(.offer-sheet),
+  .offers dialog {
+    display: none !important;
+  }
+  main:has(.offers),
+  .offer-layout,
+  .offer-side,
+  .offer-sheet {
+    display: block !important;
+    position: static;
+    margin: 0;
+    padding: 0;
+    transform: none !important;
+    opacity: 1 !important;
+    box-shadow: none;
+    border: 0;
+    max-width: none;
+    overflow: visible;
+  }
+  .offer-sheet {
+    print-color-adjust: exact;
+    font-size: 11pt;
+  }
+  .quote-item,
+  .offer-head,
+  .offer-hero,
+  .offer-totals {
+    break-inside: avoid;
+  }
+  .offer-sheet h3 {
+    break-after: avoid;
+  }
+  .offer-sheet small {
+    font-size: 9pt;
+  }
+  .offer-sheet .offer-hero h2 {
+    font-size: 24pt;
+  }
+}

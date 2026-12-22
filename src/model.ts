@@ -98,13 +98,34 @@ export const fmt = (n: number, lang: Lang, precision = 0) =>
   });
 export const dayLabel = (date: string, lang: Lang) =>
   asDate(date).toLocaleDateString(lang, { day: "numeric", month: "short" });
+// Status IDs already stored on tasks are independent of their visual order.
+export const taskOrder = [0, 4, 1, 2, 5, 3, 6] as const;
+export const completedStatus = 3;
+export const isDone = (id: number) => id === completedStatus || id === 6;
 export const statusLabels = (t: T) => [
-  t("Do zrobienia", "To do", "Por hacer", "Offen", "De făcut"),
+  t("Zaplanowane", "Planned", "Planificadas", "Geplant", "Planificate"),
   t("W trakcie", "In progress", "En curso", "In Arbeit", "În lucru"),
   t("Do akceptacji", "In review", "En revisión", "In Prüfung", "În revizuire"),
-  t("Ukończone", "Done", "Completado", "Erledigt", "Finalizate"),
+  t("Zrealizowane", "Completed", "Realizadas", "Erledigt", "Finalizate"),
+  t("Do zlecenia", "To assign", "Por asignar", "Zu vergeben", "De atribuit"),
+  t(
+    "Do poprawy",
+    "Needs changes",
+    "Por corregir",
+    "Nachbessern",
+    "De corectat",
+  ),
+  t("Zamknięte", "Closed", "Cerradas", "Geschlossen", "Închise"),
 ];
-export const colors = ["#9da7f9", "#3848ed", "#ffb65c", "#23bc98"];
+export const colors = [
+  "#8b92a1",
+  "#405de9",
+  "#ffb514",
+  "#009456",
+  "#00caca",
+  "#ed3b43",
+  "#29a16d",
+];
 export async function api<R = void>(
   path: string,
   body?: unknown,

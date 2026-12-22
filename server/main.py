@@ -19,6 +19,8 @@ from .db import (engine, init, admin, demo, google_id, companies, clients, users
                  sessions, tasks, pages, comments, daily, memberships)
 from .google_data import fetch
 from .projects import router as project_router
+from .seo import router as seo_router
+from . import tracking, offers
 
 @asynccontextmanager
 async def lifespan(app):
@@ -141,6 +143,7 @@ class Assignment(Form):
 def set_companies(db, email, selected):
     if not selected or not set(selected).issubset(companies):
         raise HTTPException(422)
+    tracking.stop_for_user(db, email, selected)
     db.execute(memberships.delete().where(memberships.c.email == email))
     db.execute(memberships.insert(), [dict(email=email, company=c) for c in set(selected)])
 
@@ -169,6 +172,7 @@ def revoke(email:str, user=Depends(administrator)):
     if email==user.email:
         raise HTTPException(403)
     with engine.begin() as db:
+        tracking.stop_for_user(db,email)
         db.execute(memberships.delete().where(memberships.c.email==email))
         db.execute(sessions.delete().where(sessions.c.email==email))
         db.execute(tasks.update().where(tasks.c.owner==email).values(owner=user.email))
@@ -222,6 +226,8 @@ def client(data:Client,user=Depends(staff)):
             if user.role!="admin":
                 raise HTTPException(403)
             db.execute(daily.delete().where(daily.c.client==data.id))
+        if data.id is not None and old.company != data.company:
+            tracking.stop_for_client(db, data.id)
         return save(db,clients,data)
 
 @app.post("/api/sync/{cid}")
@@ -255,7 +261,8 @@ class Task(Form):
     client:int
     title:Text
     body:str=Field("",max_length=50000)
-    status:int=Field(ge=0,le=3)
+    # The first four IDs predate the seven-column workflow.
+    status:int=Field(ge=0,le=6)
     due:date
     owner:Email
 
@@ -272,6 +279,10 @@ def task(data:Task,user=Depends(staff)):
                 tasks.c.id == data.id, tasks.c.client == data.client, tasks.c.owner == data.owner))
             if not unchanged:
                 raise HTTPException(422)
+        if data.id is not None:
+            current = db.execute(select(tasks.c.status, tasks.c.client).where(tasks.c.id==data.id)).one()
+            if current.client != data.client or (current.status != data.status and data.status in (3,6)):
+                tracking.stop_for_task(db, data.id)
         return save(db,tasks,data)
 
 class Page(Form):
@@ -286,12 +297,15 @@ def page(data:Page,user=Depends(staff)):
     with engine.begin() as db:
         return save(db,pages,data)
 
+app.include_router(offers.router(staff, assigned))
+
 @app.delete("/api/{kind}/{item}")
 def remove(kind:Literal["tasks","pages"],item:int,user=Depends(staff)):
     table=tasks if kind=="tasks" else pages
     with engine.begin() as db:
         if kind == "tasks":
             check_task(db,user,item)
+            db.execute(tracking.entries.delete().where(tracking.entries.c.task==item))
         db.execute(table.delete().where(table.c.id==item))
 
 class Comment(Form):
@@ -380,6 +394,8 @@ def report(days:int=30,cid:int|None=None,company:str="",user=Depends(require)):
                     totals=aggregate(d.client,d.day>=today-timedelta(days=days)))
 
 app.include_router(project_router(require, staff, check))
+app.include_router(seo_router(staff, assigned, check))
+app.include_router(tracking.router(staff, assigned, check_task))
 
 if Path("dist/index.html").exists():
     app.mount("/",StaticFiles(directory="dist",html=True))

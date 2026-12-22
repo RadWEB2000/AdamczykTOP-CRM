@@ -21,7 +21,7 @@ test("task, template, Kanban and persistence", async ({ page }) => {
   await expect(page.locator(".column").nth(1).getByText(title)).toBeVisible();
   await page.reload();
   await page.getByText(title).click();
-  await expect(page.locator("dialog select[name=status]")).toHaveValue("1");
+  await expect(page.locator("dialog select[name=status]")).toHaveValue("4");
   page.once("dialog", (d) => d.accept());
   await page.locator("dialog .danger").click();
   await expect(page.getByText(title)).toHaveCount(0);
@@ -41,6 +41,8 @@ test("client portal, language, company and login", async ({ page }) => {
   await expect(page.locator(".series-options button")).toHaveCount(6);
   await expect(page.locator(".company-switch")).toHaveCount(0);
   await expect(page.locator(".actions .primary")).toHaveCount(0);
+  await expect(page.locator(".seo-report .report-view")).toBeVisible();
+  await expect(page.locator(".seo-report .split button")).toHaveCount(1);
   await expect(page.locator(".thread")).toBeVisible();
 });
 

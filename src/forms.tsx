@@ -1,4 +1,5 @@
 import { useState, type FormEvent } from "react";
+import { TimePanel } from "./tracking";
 import { Bold, Heading2, List, SquareCheck, Trash2 } from "lucide-react";
 import Markdown from "react-markdown";
 import remarkGfm from "remark-gfm";
@@ -13,6 +14,7 @@ import {
   languages,
   iso,
   statusLabels,
+  taskOrder,
 } from "./model";
 
 export type Actions = {
@@ -377,6 +379,7 @@ export function TaskForm({
               "Sarcină nouă",
             )}
       </h2>
+      {k?.id && <TimePanel id={k.id} />}
       {!k?.id && (
         <label>
           {t("Szablon", "Template", "Plantilla", "Vorlage", "Șablon")}
@@ -458,9 +461,9 @@ export function TaskForm({
         <label>
           Status
           <select name="status" defaultValue={k?.status || 0}>
-            {statusLabels(t).map((s, i) => (
-              <option value={i} key={s}>
-                {s}
+            {taskOrder.map((i) => (
+              <option value={i} key={i}>
+                {statusLabels(t)[i]}
               </option>
             ))}
           </select>
