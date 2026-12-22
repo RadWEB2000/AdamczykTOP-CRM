@@ -1,0 +1,308 @@
+from contextlib import asynccontextmanager
+from datetime import date, timedelta
+from typing import Literal, Annotated
+from pathlib import Path
+import logging
+import secrets
+import time
+import hashlib
+
+from fastapi import FastAPI, Request, Response, HTTPException, Depends
+from fastapi.responses import JSONResponse
+from fastapi.staticfiles import StaticFiles
+from pydantic import BaseModel, Field, ConfigDict
+from sqlalchemy import select, func
+from sqlalchemy.exc import IntegrityError
+from google.oauth2 import id_token
+from google.auth.transport.requests import Request as GoogleRequest
+from .db import (engine, init, admin, demo, google_id, companies, clients, users,
+                 sessions, tasks, pages, comments, daily)
+from .google_data import fetch
+
+@asynccontextmanager
+async def lifespan(app):
+    init()
+    yield
+
+app = FastAPI(lifespan=lifespan, docs_url=None, redoc_url=None)
+
+@app.middleware("http")
+async def protect(req: Request, call_next):
+    if demo and req.url.hostname not in ("localhost", "127.0.0.1", "::1"):
+        return JSONResponse({},403)
+    if req.method not in ("GET","HEAD") and req.headers.get("x-crm") != "1":
+        return JSONResponse({},403)
+    res = await call_next(req)
+    res.headers["X-Frame-Options"]="DENY"
+    res.headers["Cache-Control"]="no-store"
+    return res
+
+@app.exception_handler(IntegrityError)
+async def conflict(req, exc):
+    return JSONResponse({},409)
+
+def digest(req):
+    return hashlib.sha256(req.cookies.get("crm","").encode()).hexdigest()
+
+def active(req):
+    with engine.connect() as db:
+        return db.execute(select(users).join(sessions).where(
+            sessions.c.token==digest(req), sessions.c.expires>time.time())).mappings().first()
+
+def require(req:Request):
+    user = active(req)
+    if not user:
+        raise HTTPException(401)
+    return user
+
+def staff(user=Depends(require)):
+    if user.role=="client":
+        raise HTTPException(403)
+    return user
+
+def administrator(user=Depends(staff)):
+    if user.role!="admin":
+        raise HTTPException(403)
+    return user
+
+def profile(user):
+    return {k:user[k] for k in ("name","role","email","client")} if user else None
+
+@app.get("/api/session")
+def session(req:Request):
+    return dict(user=profile(active(req)), demo=demo, googleId=google_id, companies=companies)
+
+class Login(BaseModel):
+    credential: str
+
+@app.post("/api/login")
+def login(data:Login, res:Response):
+    if demo:
+        email = data.credential
+    elif google_id and admin:
+        try:
+            token=id_token.verify_oauth2_token(data.credential, GoogleRequest(), google_id)
+            if token.get("email_verified") is not True:
+                raise ValueError()
+            email=token["email"].lower()
+        except (ValueError,KeyError):
+            raise HTTPException(403)
+    else:
+        raise HTTPException(503)
+    with engine.begin() as db:
+        user=db.execute(select(users).where(users.c.email==email).with_for_update()).mappings().first()
+        if not user:
+            raise HTTPException(403)
+        if not demo:
+            if user.subject and token["sub"]!=user.subject:
+                raise HTTPException(403)
+            db.execute(users.update().where(users.c.email==email).values(subject=token["sub"],
+                       name=token.get("name") or user.name))
+        key=secrets.token_urlsafe(32)
+        db.execute(sessions.delete().where(sessions.c.expires<=time.time()))
+        db.execute(sessions.insert().values(token=hashlib.sha256(key.encode()).hexdigest(),
+                   email=email, expires=time.time()+43200))
+        res.set_cookie("crm",key,httponly=True,secure=not demo,samesite="lax",max_age=43200)
+
+@app.post("/api/logout")
+def logout(req:Request,res:Response):
+    with engine.begin() as db:
+        db.execute(sessions.delete().where(sessions.c.token==digest(req)))
+    res.delete_cookie("crm")
+
+Text = Annotated[str, Field(min_length=1,max_length=240)]
+Email = Annotated[str, Field(pattern=r"^[^\s@]+@[^\s@]+\.[^\s@]+$",max_length=254)]
+
+class Form(BaseModel):
+    model_config=ConfigDict(str_strip_whitespace=True)
+
+class Access(Form):
+    email:Email
+    name:Text
+    role:Literal["client","staff"]
+    client:int|None=None
+
+@app.post("/api/users")
+def allow(data:Access, user=Depends(administrator)):
+    with engine.begin() as db:
+        if data.role=="client":
+            check(db,user,data.client)
+        else:
+            data.client=None
+        data.email=data.email.lower()
+        db.execute(users.insert().values(**data.model_dump()))
+
+@app.delete("/api/users")
+def revoke(email:str, user=Depends(administrator)):
+    if email==user.email:
+        raise HTTPException(403)
+    with engine.begin() as db:
+        db.execute(sessions.delete().where(sessions.c.email==email))
+        db.execute(tasks.update().where(tasks.c.owner==email).values(owner=user.email))
+        db.execute(users.delete().where(users.c.email==email))
+
+def check(db,user,cid):
+    if user.role=="client" and user.client!=cid:
+        raise HTTPException(403)
+    row=db.execute(select(clients).where(clients.c.id==cid)).mappings().first()
+    if not row:
+        raise HTTPException(404)
+    return row
+
+class Client(Form):
+    id:int|None=None
+    name:Text
+    domain:Text
+    company:Text
+    contact:Text
+    email:Email
+    lang:Literal["pl","en","es","de","ro"]
+    gsc:str=Field("",max_length=300)
+    ga:str=Field("",pattern="^[0-9]{0,20}$")
+
+def save(db,table,data):
+    fields=data.model_dump(exclude={"id"})
+    if data.id is None:
+        return db.execute(table.insert().values(**fields)).inserted_primary_key[0]
+    if not db.execute(table.update().where(table.c.id==data.id).values(**fields)).rowcount:
+        raise HTTPException(404)
+    return data.id
+
+@app.post("/api/clients")
+def client(data:Client,user=Depends(staff)):
+    if data.company not in companies:
+        raise HTTPException(422)
+    data.domain=data.domain.lower().rstrip("/")
+    with engine.begin() as db:
+        old=check(db,user,data.id) if data.id else {"gsc":"","ga":""}
+        if old["gsc"]!=data.gsc or old["ga"]!=data.ga:
+            if user.role!="admin":
+                raise HTTPException(403)
+            db.execute(daily.delete().where(daily.c.client==data.id))
+        return save(db,clients,data)
+
+@app.post("/api/sync/{cid}")
+def sync(cid:int,user=Depends(administrator)):
+    if demo:
+        raise HTTPException(403)
+    with engine.connect() as db:
+        row=check(db,user,cid)
+    if not (row.gsc or row.ga):
+        raise HTTPException(422)
+    try:
+        data=fetch(row,date.today()-timedelta(days=180),date.today()-timedelta(days=1))
+    except Exception:
+        logging.exception("Google sync failed for client %s",cid)
+        raise HTTPException(502)
+    with engine.begin() as db:
+        current=db.execute(select(clients).where(clients.c.id==cid).with_for_update()).mappings().one()
+        if (row.gsc,row.ga)!=(current.gsc,current.ga):
+            raise HTTPException(409)
+        db.execute(daily.delete().where(daily.c.client==cid,daily.c.day>=data[0]["day"],
+                                       daily.c.day<=data[-1]["day"]))
+        db.execute(daily.insert(), data)
+
+class Task(Form):
+    id:int|None=None
+    client:int
+    title:Text
+    body:str=Field("",max_length=50000)
+    status:int=Field(ge=0,le=3)
+    due:date
+    owner:Email
+
+@app.post("/api/tasks")
+def task(data:Task,user=Depends(staff)):
+    with engine.begin() as db:
+        check(db,user,data.client)
+        if not db.scalar(select(users.c.email).where(users.c.role!="client",users.c.email==data.owner)):
+            raise HTTPException(422)
+        return save(db,tasks,data)
+
+class Page(Form):
+    id:int|None=None
+    title:Text
+    folder:Text
+    body:str=Field("",max_length=100000)
+    kind:Literal["doc","template"]
+
+@app.post("/api/pages")
+def page(data:Page,user=Depends(staff)):
+    with engine.begin() as db:
+        return save(db,pages,data)
+
+@app.delete("/api/{kind}/{item}")
+def remove(kind:Literal["tasks","pages"],item:int,user=Depends(staff)):
+    table=tasks if kind=="tasks" else pages
+    with engine.begin() as db:
+        db.execute(table.delete().where(table.c.id==item))
+
+class Comment(Form):
+    client:int
+    body:str=Field(min_length=1,max_length=5000)
+
+@app.post("/api/comments")
+def comment(data:Comment,user=Depends(require)):
+    with engine.begin() as db:
+        check(db,user,data.client)
+        db.execute(comments.insert().values(**data.model_dump(),author=user.name,created=time.time()))
+
+@app.get("/api/workspace")
+def workspace(user=Depends(require)):
+    external=user.role=="client"
+    with engine.connect() as db:
+        def rows(query):
+            return [dict(row) for row in db.execute(query).mappings()]
+        projects=select(clients).order_by(clients.c.id)
+        work=select(tasks).order_by(tasks.c.due,tasks.c.id)
+        if external:
+            projects=projects.where(clients.c.id==user.client)
+            work=work.where(tasks.c.client==user.client)
+        members=select(users.c.name,users.c.email,users.c.role,users.c.client)
+        if user.role!="admin":
+            members=members.where(users.c.role!="client")
+        people=[] if external else rows(members)
+        items=rows(work)
+        accounts=rows(projects)
+        if external:
+            for t in items:
+                t.pop("owner")
+            for c in accounts:
+                for key in ["company","ga","gsc"]:
+                    c.pop(key)
+        return dict(clients=accounts,tasks=items,users=people,
+                    pages=[] if external else rows(select(pages).order_by(pages.c.id)))
+
+@app.get("/api/comments/{cid}")
+def thread(cid:int,user=Depends(require)):
+    with engine.connect() as db:
+        check(db,user,cid)
+        return [dict(r) for r in db.execute(select(comments).where(comments.c.client==cid)
+            .order_by(comments.c.id.desc())).mappings()]
+
+@app.get("/api/report")
+def report(days:int=30,cid:int|None=None,company:str="",user=Depends(require)):
+    if days not in (7,30,90):
+        raise HTTPException(422)
+    if user.role=="client":
+        cid=user.client
+        company=""
+    today=date.today()
+    start=today-timedelta(days=days*2)
+    d=daily.c
+    filters=[d.day>=start,d.day<today]
+    if cid:
+        filters.append(d.client==cid)
+    if company:
+        filters.append(d.client.in_(select(clients.c.id).where(clients.c.company==company)))
+    with engine.connect() as db:
+        def aggregate(column,extra):
+            q=select(column,func.sum(d.clicks).label("clicks"),func.sum(d.impressions).label("impressions"),
+                     func.sum(d.position*d.impressions).label("weighted"),func.sum(d.sessions).label("sessions"),
+                     func.sum(d.events).label("events")).where(*filters,extra).group_by(column).order_by(column)
+            return [dict(r) for r in db.execute(q).mappings()]
+        return dict(start=start,series=aggregate(d.day,True),
+                    totals=aggregate(d.client,d.day>=today-timedelta(days=days)))
+
+if Path("dist/index.html").exists():
+    app.mount("/",StaticFiles(directory="dist",html=True))
