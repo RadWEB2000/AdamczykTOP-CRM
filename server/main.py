@@ -16,8 +16,9 @@ from sqlalchemy.exc import IntegrityError
 from google.oauth2 import id_token
 from google.auth.transport.requests import Request as GoogleRequest
 from .db import (engine, init, admin, demo, google_id, companies, clients, users,
-                 sessions, tasks, pages, comments, daily)
+                 sessions, tasks, pages, comments, daily, memberships)
 from .google_data import fetch
+from .projects import router as project_router
 
 @asynccontextmanager
 async def lifespan(app):
@@ -65,12 +66,22 @@ def administrator(user=Depends(staff)):
         raise HTTPException(403)
     return user
 
+def assigned(db, user):
+    if not user or user.role == "client":
+        return []
+    if user.role == "admin":
+        return companies
+    selected = set(db.scalars(select(memberships.c.company).where(memberships.c.email == user.email)))
+    return [c for c in companies if c in selected]
+
 def profile(user):
     return {k:user[k] for k in ("name","role","email","client")} if user else None
 
 @app.get("/api/session")
 def session(req:Request):
-    return dict(user=profile(active(req)), demo=demo, googleId=google_id, companies=companies)
+    user = active(req)
+    with engine.connect() as db:
+        return dict(user=profile(user), demo=demo, googleId=google_id, companies=assigned(db, user))
 
 class Login(BaseModel):
     credential: str
@@ -121,6 +132,25 @@ class Access(Form):
     name:Text
     role:Literal["client","staff"]
     client:int|None=None
+    companies:list[str]=Field(default_factory=list)
+
+class Assignment(Form):
+    email:Email
+    companies:list[str]
+
+def set_companies(db, email, selected):
+    if not selected or not set(selected).issubset(companies):
+        raise HTTPException(422)
+    db.execute(memberships.delete().where(memberships.c.email == email))
+    db.execute(memberships.insert(), [dict(email=email, company=c) for c in set(selected)])
+
+@app.put("/api/users/companies")
+def update_companies(data:Assignment, user=Depends(administrator)):
+    with engine.begin() as db:
+        email = data.email.lower()
+        if db.scalar(select(users.c.role).where(users.c.email == email).with_for_update()) != "staff":
+            raise HTTPException(422)
+        set_companies(db, email, data.companies)
 
 @app.post("/api/users")
 def allow(data:Access, user=Depends(administrator)):
@@ -130,13 +160,16 @@ def allow(data:Access, user=Depends(administrator)):
         else:
             data.client=None
         data.email=data.email.lower()
-        db.execute(users.insert().values(**data.model_dump()))
+        db.execute(users.insert().values(**data.model_dump(exclude={"companies"})))
+        if data.role == "staff":
+            set_companies(db, data.email, data.companies)
 
 @app.delete("/api/users")
 def revoke(email:str, user=Depends(administrator)):
     if email==user.email:
         raise HTTPException(403)
     with engine.begin() as db:
+        db.execute(memberships.delete().where(memberships.c.email==email))
         db.execute(sessions.delete().where(sessions.c.email==email))
         db.execute(tasks.update().where(tasks.c.owner==email).values(owner=user.email))
         db.execute(users.delete().where(users.c.email==email))
@@ -147,7 +180,15 @@ def check(db,user,cid):
     row=db.execute(select(clients).where(clients.c.id==cid)).mappings().first()
     if not row:
         raise HTTPException(404)
+    if user.role == "staff" and row.company not in assigned(db,user):
+        raise HTTPException(403)
     return row
+
+def check_task(db,user,item):
+    cid = db.scalar(select(tasks.c.client).where(tasks.c.id == item).with_for_update())
+    if cid is None:
+        raise HTTPException(404)
+    return check(db,user,cid)
 
 class Client(Form):
     id:int|None=None
@@ -174,7 +215,9 @@ def client(data:Client,user=Depends(staff)):
         raise HTTPException(422)
     data.domain=data.domain.lower().rstrip("/")
     with engine.begin() as db:
-        old=check(db,user,data.id) if data.id else {"gsc":"","ga":""}
+        if data.company not in assigned(db,user):
+            raise HTTPException(403)
+        old=check(db,user,data.id) if data.id is not None else {"gsc":"","ga":""}
         if old["gsc"]!=data.gsc or old["ga"]!=data.ga:
             if user.role!="admin":
                 raise HTTPException(403)
@@ -185,12 +228,17 @@ def client(data:Client,user=Depends(staff)):
 def sync(cid:int,user=Depends(administrator)):
     if demo:
         raise HTTPException(403)
+    sync_project(cid)
+
+def sync_project(cid: int, days: int = 180):
     with engine.connect() as db:
-        row=check(db,user,cid)
+        row = db.execute(select(clients).where(clients.c.id == cid)).mappings().first()
+    if not row:
+        raise HTTPException(404)
     if not (row.gsc or row.ga):
         raise HTTPException(422)
     try:
-        data=fetch(row,date.today()-timedelta(days=180),date.today()-timedelta(days=1))
+        data=fetch(row,date.today()-timedelta(days=days),date.today()-timedelta(days=1))
     except Exception:
         logging.exception("Google sync failed for client %s",cid)
         raise HTTPException(502)
@@ -214,9 +262,16 @@ class Task(Form):
 @app.post("/api/tasks")
 def task(data:Task,user=Depends(staff)):
     with engine.begin() as db:
-        check(db,user,data.client)
-        if not db.scalar(select(users.c.email).where(users.c.role!="client",users.c.email==data.owner)):
-            raise HTTPException(422)
+        if data.id is not None:
+            check_task(db,user,data.id)
+        project = check(db,user,data.client)
+        owner = db.execute(select(users).where(users.c.email == data.owner)).mappings().first()
+        if project.company not in assigned(db,owner):
+            # Keep historical assignments editable without granting access to the former owner.
+            unchanged = data.id is not None and db.scalar(select(tasks.c.id).where(
+                tasks.c.id == data.id, tasks.c.client == data.client, tasks.c.owner == data.owner))
+            if not unchanged:
+                raise HTTPException(422)
         return save(db,tasks,data)
 
 class Page(Form):
@@ -235,6 +290,8 @@ def page(data:Page,user=Depends(staff)):
 def remove(kind:Literal["tasks","pages"],item:int,user=Depends(staff)):
     table=tasks if kind=="tasks" else pages
     with engine.begin() as db:
+        if kind == "tasks":
+            check_task(db,user,item)
         db.execute(table.delete().where(table.c.id==item))
 
 class Comment(Form):
@@ -258,10 +315,22 @@ def workspace(user=Depends(require)):
         if external:
             projects=projects.where(clients.c.id==user.client)
             work=work.where(tasks.c.client==user.client)
+        allowed = assigned(db,user)
+        if user.role == "staff":
+            projects=projects.where(clients.c.company.in_(allowed))
+            work=work.where(tasks.c.client.in_(select(clients.c.id).where(clients.c.company.in_(allowed))))
         members=select(users.c.name,users.c.email,users.c.role,users.c.client)
         if user.role!="admin":
             members=members.where(users.c.role!="client")
         people=[] if external else rows(members)
+        if not external:
+            mapping = {}
+            for email, firm in db.execute(select(memberships).where(memberships.c.company.in_(allowed))):
+                mapping.setdefault(email, []).append(firm)
+            for person in people:
+                person["companies"] = allowed if person["role"] == "admin" else mapping.get(person["email"], [])
+            if user.role == "staff":
+                people = [person for person in people if person["companies"]]
         items=rows(work)
         accounts=rows(projects)
         if external:
@@ -270,7 +339,7 @@ def workspace(user=Depends(require)):
             for c in accounts:
                 for key in ["company","ga","gsc"]:
                     c.pop(key)
-        return dict(clients=accounts,tasks=items,users=people,
+        return dict(clients=accounts,tasks=items,users=people,companies=allowed,
                     pages=[] if external else rows(select(pages).order_by(pages.c.id)))
 
 @app.get("/api/comments/{cid}")
@@ -296,13 +365,21 @@ def report(days:int=30,cid:int|None=None,company:str="",user=Depends(require)):
     if company:
         filters.append(d.client.in_(select(clients.c.id).where(clients.c.company==company)))
     with engine.connect() as db:
+        if user.role == "staff":
+            filters.append(d.client.in_(select(clients.c.id).where(clients.c.company.in_(assigned(db,user)))))
         def aggregate(column,extra):
             q=select(column,func.sum(d.clicks).label("clicks"),func.sum(d.impressions).label("impressions"),
                      func.sum(d.position*d.impressions).label("weighted"),func.sum(d.sessions).label("sessions"),
                      func.sum(d.events).label("events")).where(*filters,extra).group_by(column).order_by(column)
             return [dict(r) for r in db.execute(q).mappings()]
-        return dict(start=start,series=aggregate(d.day,True),
+        available = {"gsc": True, "ga": True}
+        if cid is not None and not demo:
+            account = check(db, user, cid)
+            available = {"gsc": bool(account.gsc), "ga": bool(account.ga)}
+        return dict(start=start,series=aggregate(d.day,True),sources=available,
                     totals=aggregate(d.client,d.day>=today-timedelta(days=days)))
+
+app.include_router(project_router(require, staff, check))
 
 if Path("dist/index.html").exists():
     app.mount("/",StaticFiles(directory="dist",html=True))

@@ -1,0 +1,606 @@
+import { useState, type FormEvent } from "react";
+import { Bold, Heading2, List, SquareCheck, Trash2 } from "lucide-react";
+import Markdown from "react-markdown";
+import remarkGfm from "remark-gfm";
+import {
+  type T,
+  type User,
+  type Workspace,
+  type Client,
+  type Doc,
+  type Task,
+  type Lang,
+  languages,
+  iso,
+  statusLabels,
+} from "./model";
+
+export type Actions = {
+  t: T;
+  data: Workspace;
+  user: User;
+  busy: boolean;
+  lang: Lang;
+  save: (url: string, data?: unknown, method?: string) => Promise<void>;
+};
+const fields = (e: FormEvent<HTMLFormElement>) => {
+  e.preventDefault();
+  return Object.fromEntries(new FormData(e.currentTarget)) as Record<
+    string,
+    string
+  >;
+};
+const name = (t: T) =>
+  t("Imię i nazwisko", "Full name", "Nombre completo", "Name", "Nume");
+const body = (t: T) =>
+  t("Opis", "Description", "Descripción", "Beschreibung", "Descriere");
+const title = (t: T) => t("Tytuł", "Title", "Título", "Titel", "Titlu");
+const customer = (t: T) => t("Klient", "Client", "Cliente", "Kunde", "Client");
+const edit = (t: T) => t("Edytuj", "Edit", "Editar", "Bearbeiten", "Editează");
+
+export function Remove({ onRemove, t }: { onRemove: () => void; t: T }) {
+  const label = t("Usuń", "Delete", "Eliminar", "Löschen", "Șterge");
+  return (
+    <button
+      type="button"
+      className="circle danger"
+      title={label}
+      aria-label={label}
+      onClick={() => {
+        if (
+          confirm(
+            t(
+              "Czy na pewno usunąć?",
+              "Confirm deletion?",
+              "¿Eliminar?",
+              "Wirklich löschen?",
+              "Confirmi ștergerea?",
+            ),
+          )
+        )
+          onRemove();
+      }}
+    >
+      <Trash2 size={16} />
+    </button>
+  );
+}
+export function Submit({
+  t,
+  busy,
+  remove,
+}: {
+  t: T;
+  busy: boolean;
+  remove?: () => void;
+}) {
+  return (
+    <div className="row submit">
+      {remove && <Remove onRemove={remove} t={t} />}
+      <button disabled={busy} className="btn primary">
+        {t("Zapisz", "Save", "Guardar", "Speichern", "Salvează")}
+      </button>
+    </div>
+  );
+}
+export function AccessForm({
+  data,
+  save,
+  t,
+  busy,
+  item,
+}: Actions & { item?: Workspace["users"][number] }) {
+  const [role, set] = useState("staff");
+  const [firms, selectFirms] = useState(item?.companies || []);
+  const firmTitle = t("Firmy", "Companies", "Empresas", "Firmen", "Companii");
+  return (
+    <form
+      onSubmit={(e) => {
+        const f = fields(e);
+        if (item)
+          save(
+            "users/companies",
+            { email: item.email, companies: firms },
+            "PUT",
+          );
+        else
+          save("users", {
+            ...f,
+            companies: role === "staff" ? firms : [],
+            client: f.client ? +f.client : null,
+          });
+      }}
+    >
+      {item ? (
+        <h2>
+          {firmTitle} · {item.name}
+        </h2>
+      ) : (
+        <>
+          {" "}
+          <h2>
+            {t(
+              "Nadaj dostęp",
+              "Grant access",
+              "Dar acceso",
+              "Zugriff geben",
+              "Acordă acces",
+            )}
+          </h2>
+          <label>
+            {name(t)}
+            <input name="name" required maxLength={240} />
+          </label>
+          <label>
+            Google e-mail
+            <input type="email" name="email" required />
+          </label>
+          <label>
+            {t("Rola", "Role", "Rol", "Rolle", "Rol")}
+            <select
+              name="role"
+              value={role}
+              onChange={(e) => set(e.target.value)}
+            >
+              <option value="staff">
+                {t(
+                  "Pracownik",
+                  "Employee",
+                  "Empleado",
+                  "Mitarbeiter",
+                  "Angajat",
+                )}
+              </option>
+              <option value="client">{customer(t)}</option>
+            </select>
+          </label>
+        </>
+      )}
+      {role === "staff" && (
+        <fieldset className="assign">
+          <legend>{firmTitle}</legend>
+          {data.companies.map((f) => (
+            <label key={f} className="row">
+              <input
+                type="checkbox"
+                checked={firms.includes(f)}
+                onChange={() =>
+                  selectFirms(
+                    firms.includes(f)
+                      ? firms.filter((x) => x !== f)
+                      : [...firms, f],
+                  )
+                }
+              />
+              <i className="firm-dot" data-company={f} />
+              {f}
+            </label>
+          ))}
+        </fieldset>
+      )}
+      {role === "client" && (
+        <label>
+          {customer(t)}
+          <select required name="client">
+            {data.clients.map((c) => (
+              <option key={c.id} value={c.id}>
+                {c.name}
+              </option>
+            ))}
+          </select>
+        </label>
+      )}
+      <Submit t={t} busy={busy || (role === "staff" && !firms.length)} />
+    </form>
+  );
+}
+export function ClientForm({
+  item: c,
+  companies,
+  company,
+  user,
+  save,
+  t,
+  busy,
+  demo,
+}: Actions & {
+  item?: Client;
+  companies: string[];
+  company: string;
+  demo: boolean;
+}) {
+  return (
+    <form onSubmit={(e) => save("clients", { ...c, ...fields(e) })}>
+      <h2>
+        {c
+          ? edit(t) + " · " + c.name
+          : t(
+              "Dodaj klienta",
+              "Add client",
+              "Añadir cliente",
+              "Kunde hinzufügen",
+              "Adaugă client",
+            )}
+      </h2>
+      <div className="pair">
+        <label>
+          {customer(t)}
+          <input name="name" defaultValue={c?.name} required maxLength={240} />
+        </label>
+        <label>
+          {t("Domena", "Domain", "Dominio", "Domain", "Domeniu")}
+          <input
+            name="domain"
+            defaultValue={c?.domain}
+            placeholder="example.com"
+            pattern="[^/ ]+"
+            required
+          />
+        </label>
+      </div>
+      <label>
+        {t("Firma", "Company", "Empresa", "Firma", "Companie")}
+        <select name="company" defaultValue={c?.company || company}>
+          {companies.map((s) => (
+            <option key={s}>{s}</option>
+          ))}
+        </select>
+      </label>
+      <div className="pair">
+        <label>
+          {t(
+            "Osoba kontaktowa",
+            "Contact person",
+            "Contacto",
+            "Kontaktperson",
+            "Persoană de contact",
+          )}
+          <input name="contact" defaultValue={c?.contact} required />
+        </label>
+        <label>
+          E-mail
+          <input type="email" name="email" defaultValue={c?.email} required />
+        </label>
+      </div>
+      <label>
+        {t(
+          "Język komunikacji",
+          "Communication language",
+          "Idioma de comunicación",
+          "Sprache",
+          "Limba de comunicare",
+        )}
+        <select name="lang" defaultValue={c?.lang}>
+          {Object.entries(languages).map(([v, n]) => (
+            <option key={v} value={v}>
+              {n}
+            </option>
+          ))}
+        </select>
+      </label>
+      {user.role === "admin" && !demo && (
+        <details>
+          <summary>Google Search Console · GA4</summary>
+          <p>
+            {t(
+              "Zmiana źródła usuwa poprzednie statystyki. Po zapisie uruchom synchronizację.",
+              "Changing sources clears old data. Sync after saving.",
+              "Cambiar la fuente borra los datos. Sincroniza después.",
+              "Quellenwechsel löscht Daten. Danach synchronisieren.",
+              "Schimbarea sursei șterge datele. Sincronizează după salvare.",
+            )}
+          </p>
+          <label>
+            Search Console
+            <input
+              name="gsc"
+              defaultValue={c?.gsc}
+              placeholder="sc-domain:example.com"
+            />
+          </label>
+          <label>
+            GA4 Property ID
+            <input
+              name="ga"
+              defaultValue={c?.ga}
+              pattern="[0-9]*"
+              placeholder="123456789"
+            />
+          </label>
+        </details>
+      )}
+      <Submit {...{ t, busy }} />
+    </form>
+  );
+}
+export function Article({ text }: { text: string }) {
+  return (
+    <div className="prose">
+      <Markdown remarkPlugins={[remarkGfm]} disallowedElements={["img"]}>
+        {text}
+      </Markdown>
+    </div>
+  );
+}
+export function TaskForm({
+  t,
+  item: k,
+  data,
+  user,
+  save,
+  busy,
+}: Actions & { item?: Partial<Task> }) {
+  const [task, set] = useState({ title: k?.title || "", body: k?.body || "" });
+  const [selectedClient, selectClient] = useState(
+    k?.client || data.clients[0]?.id,
+  );
+  const firm = data.clients.find((c) => c.id === selectedClient)?.company;
+  const [assignee, assign] = useState(k?.owner || user.email);
+  const eligible = data.users.filter(
+    (u) =>
+      u.role !== "client" &&
+      (u.role === "admin" || u.companies?.includes(firm || "")),
+  );
+  const original = k?.client === selectedClient && k?.owner;
+  const historical = original && !eligible.some((u) => u.email === original);
+  if (user.role === "client")
+    return (
+      <>
+        <h2>{k?.title}</h2>
+        <p>
+          {statusLabels(t)[k?.status || 0]} · {k?.due}
+        </p>
+        <Article text={task.body} />
+      </>
+    );
+  return (
+    <form
+      onSubmit={(e) => {
+        const f = fields(e);
+        save("tasks", {
+          ...k,
+          ...f,
+          ...task,
+          client: +f.client,
+          status: +f.status,
+        });
+      }}
+    >
+      <h2>
+        {k?.id
+          ? edit(t)
+          : t(
+              "Nowe zadanie",
+              "New task",
+              "Nueva tarea",
+              "Neue Aufgabe",
+              "Sarcină nouă",
+            )}
+      </h2>
+      {!k?.id && (
+        <label>
+          {t("Szablon", "Template", "Plantilla", "Vorlage", "Șablon")}
+          <select
+            defaultValue=""
+            onChange={(e) => {
+              const d = data.pages.find((d) => d.id === +e.target.value);
+              set({ title: d?.title || "", body: d?.body || "" });
+            }}
+          >
+            <option value="">—</option>
+            {data.pages
+              .filter((d) => d.kind === "template")
+              .map((d) => (
+                <option value={d.id} key={d.id}>
+                  {d.title}
+                </option>
+              ))}
+          </select>
+        </label>
+      )}
+      <label>
+        {title(t)}
+        <input
+          required
+          maxLength={240}
+          value={task.title}
+          onChange={(e) => set({ ...task, title: e.target.value })}
+        />
+      </label>
+      <div className="pair">
+        <label>
+          {customer(t)}
+          <select
+            required
+            name="client"
+            value={selectedClient}
+            onChange={(e) => selectClient(+e.target.value)}
+          >
+            {data.clients.map((c) => (
+              <option key={c.id} value={c.id}>
+                {c.name}
+              </option>
+            ))}
+          </select>
+        </label>
+        <label>
+          {t(
+            "Przypisano do",
+            "Assigned to",
+            "Responsable",
+            "Zuständig",
+            "Responsabil",
+          )}
+          <select
+            name="owner"
+            value={
+              eligible.some((u) => u.email === assignee) ||
+              assignee === original
+                ? assignee
+                : user.email
+            }
+            onChange={(e) => assign(e.target.value)}
+          >
+            {historical && (
+              <option value={original || ""} disabled={original !== assignee}>
+                {original}
+              </option>
+            )}
+            {eligible.map((u) => (
+              <option value={u.email} key={u.email}>
+                {u.name}
+              </option>
+            ))}
+          </select>
+        </label>
+      </div>
+      <div className="pair">
+        <label>
+          Status
+          <select name="status" defaultValue={k?.status || 0}>
+            {statusLabels(t).map((s, i) => (
+              <option value={i} key={s}>
+                {s}
+              </option>
+            ))}
+          </select>
+        </label>
+        <label>
+          {t("Termin", "Due date", "Fecha límite", "Frist", "Termen")}
+          <input
+            required
+            name="due"
+            type="date"
+            defaultValue={k?.due || iso()}
+          />
+        </label>
+      </div>
+      <label>
+        {body(t)}
+        <textarea
+          rows={4}
+          maxLength={50000}
+          value={task.body}
+          onChange={(e) => set({ ...task, body: e.target.value })}
+        />
+      </label>
+      <small>
+        {t(
+          "Zadanie i opis są widoczne dla klienta.",
+          "The client can see this task and description.",
+          "El cliente ve la tarea y su descripción.",
+          "Der Kunde sieht Aufgabe und Beschreibung.",
+          "Clientul vede sarcina și descrierea.",
+        )}
+      </small>
+      <Submit
+        {...{ t, busy }}
+        remove={
+          k?.id ? () => save("tasks/" + k.id, undefined, "DELETE") : undefined
+        }
+      />
+    </form>
+  );
+}
+export function DocForm({
+  item: d,
+  kind,
+  t,
+  data,
+  save,
+  busy,
+}: Actions & { item?: Doc; kind: Doc["kind"] }) {
+  const [text, set] = useState(d?.body || ""),
+    [preview, toggle] = useState(false);
+  function insert(prefix: string, suffix = "") {
+    const el = document.querySelector<HTMLTextAreaElement>("#editor")!;
+    const a = el.selectionStart,
+      b = el.selectionEnd;
+    set(text.slice(0, a) + prefix + text.slice(a, b) + suffix + text.slice(b));
+    requestAnimationFrame(() => {
+      el.focus();
+      el.setSelectionRange(a + prefix.length, b + prefix.length);
+    });
+  }
+  return (
+    <form
+      onSubmit={(e) =>
+        save("pages", { id: d?.id, kind, body: text, ...fields(e) })
+      }
+    >
+      <h2>
+        {kind === "doc"
+          ? t("Strona", "Page", "Página", "Seite", "Pagină")
+          : t("Szablon", "Template", "Plantilla", "Vorlage", "Șablon")}
+      </h2>
+      <div className="pair">
+        <label>
+          {title(t)}
+          <input
+            name="title"
+            defaultValue={d?.title}
+            maxLength={240}
+            required
+          />
+        </label>
+        <label>
+          Folder
+          <input
+            required
+            name="folder"
+            list="folders"
+            defaultValue={d?.folder || "SEO"}
+          />
+          <datalist id="folders">
+            {[...new Set(data.pages.map((d) => d.folder))].map((s) => (
+              <option key={s}>{s}</option>
+            ))}
+          </datalist>
+        </label>
+      </div>
+      <div className="row editor">
+        {!preview &&
+          [Heading2, Bold, List, SquareCheck].map((Icon, i) => (
+            <button
+              type="button"
+              key={i}
+              onClick={() =>
+                insert(["## ", "**", "- ", "- [ ] "][i], i === 1 ? "**" : "")
+              }
+            >
+              <Icon size={18} />
+            </button>
+          ))}
+        <button type="button" className="link" onClick={() => toggle(!preview)}>
+          {preview
+            ? edit(t)
+            : t(
+                "Podgląd",
+                "Preview",
+                "Vista previa",
+                "Vorschau",
+                "Previzualizare",
+              )}
+        </button>
+      </div>
+      {preview ? (
+        <Article text={text} />
+      ) : (
+        <textarea
+          id="editor"
+          maxLength={kind === "doc" ? 100000 : 50000}
+          value={text}
+          onChange={(e) => set(e.target.value)}
+          rows={11}
+          placeholder="Markdown"
+        />
+      )}
+      <Submit
+        {...{ t, busy }}
+        remove={
+          d ? () => save("pages/" + d.id, undefined, "DELETE") : undefined
+        }
+      />
+    </form>
+  );
+}

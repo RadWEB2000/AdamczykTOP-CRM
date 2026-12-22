@@ -1,0 +1,77 @@
+# Adamczyk.TOP CRM
+
+Panel SEO w React i TypeScript z API FastAPI. Serwer udostępnia gotową aplikację z katalogu `dist`. Nawigacja korzysta z fragmentów adresu URL, więc odświeżanie widoku nie wymaga dodatkowych reguł przekierowania.
+
+## Demo lokalne
+
+W tym katalogu z przygotowanym środowiskiem uruchom w PowerShellu `./demo.ps1`. Otwórz [panel](http://127.0.0.1:8000). Jeśli już działa, wystarczy otworzyć adres. Serwer zajmuje port 8000 do przerwania przez Ctrl+C. Skrypt buduje brakujący katalog dist. Po zmianach we frontendzie wykonaj ponownie `npm.cmd run build`.
+
+Pierwsze wejście w demo otwiera konto administratora. Kliknij profil w prawym górnym rogu i wybierz **Wyloguj się**, aby przejść na konto pracownika albo klienta. Klient demonstracyjny jest przypisany do Nordic Home. Dane demonstracyjne są syntetyczne. Zmiany pozostają w pliku `demo.sqlite`. Nie wpisuj tu prawdziwych danych klientów. Każdy z dostępem do serwera demo może wybrać rolę administratora.
+
+## Przygotowanie od zera
+
+Projekt sprawdzono na Windows z Pythonem 3.13, Node.js 24 i Chrome. Z katalogu projektu uruchom polecenia w PowerShellu.
+
+```powershell
+python -m venv .venv
+.\.venv\Scripts\python.exe -m pip install -r requirements.txt
+npm.cmd ci
+npm.cmd run build
+.\demo.ps1
+```
+
+Przy pracy nad frontendem pozostaw serwer FastAPI na porcie 8000 i w drugim terminalu uruchom `npm.cmd run dev`. Vite kieruje zapytania do API na port 8000.
+
+## Dostęp i role
+
+- Administrator zarządza adresami Google w zakładce **Dostępy**. Nadanie dostępu nie wysyła wiadomości. Usunięcie konta kończy jego sesje i przenosi zadania na administratora.
+- W **Dostępach** administrator zaznacza co najmniej jedną firmę przy dodawaniu pracownika. Ikona ołówka pozwala później zmienić przypisanie. Starsze konta pracowników przy pierwszym uruchomieniu zachowują wszystkie trzy firmy. Po zmianie dostęp jest sprawdzany przy kolejnych żądaniach API. Odśwież otwartą kartę, aby uaktualnić wcześniej pobrane dane.
+- Pracownik widzi klientów, raporty, komentarze i zadania przypisanych firm. Baza wiedzy i szablony są wspólne dla zespołu. Usunięcie dostępu do firmy zachowuje wcześniejsze przypisania zadań. W razie potrzeby administrator może zmienić wykonawcę.
+- Firma w górnym pasku i filtr firmy na tablicy zadań są zsynchronizowane. Dla jednej firmy panel wybiera ją automatycznie. **Tylko moje** ogranicza widok do zadań zalogowanego użytkownika we wszystkich statusach. Można łączyć ten tryb z wyborem firmy i klienta. Wybrana firma i tryb są pamiętane osobno dla każdego konta w przeglądarce.
+- Klient widzi jeden projekt, statystyki, osobę kontaktową, status i pełny opis każdego zadania w tym projekcie. Może czytać i publikować komentarze projektu. Zapisy wewnętrzne zespołu trzymaj w bazie wiedzy.
+- Język interfejsu zmienia się w ustawieniach i zapisuje lokalnie w przeglądarce. Język kontaktu wybiera się w formularzu klienta. Treści wpisane przez użytkowników są wyświetlane w oryginale.
+- Ctrl+K otwiera wyszukiwanie. Kliknięcie karty wskaźnika zmienia wykres. W Kanbanie przeciągnij kartę do innej kolumny lub zmień jej status w edytorze. Baza wiedzy obsługuje foldery, strony Markdown i podgląd formatowania.
+
+## Karta klienta
+
+- **Przegląd** zawiera dwa niezależne wykresy. W Google Search Console można wybierać kliknięcia, wyświetlenia, CTR i pozycję. W GA4 dostępne są sesje i kluczowe zdarzenia. Kliknij kafelki, aby przełączyć serie. Każda ma własną skalę. Mniejsza liczba pozycji jest wyżej. Przy trzech lub czterech seriach wartości odczytasz po wskazaniu dnia albo po ustawieniu fokusu na wykresie i naciśnięciu strzałki. Procent pod każdą wartością porównuje wynik z poprzednim okresem.
+- Ołówek przy **Szybkich linkach** pozwala przypisać konkretne projekty w Senuto, Ahrefs, Semrush, Google Drive, Search Console, Google Analytics, Tag Manager i Bing Webmaster Tools. Wpisz pełny adres HTTPS z domeny danej usługi. Wyczyszczenie pola przywraca adres domyślny. Konfiguracja integracji Google i linki są niezależne. Linki widzi też klient, więc wybieraj zasoby odpowiednie dla projektu.
+- **Plan treści** przechowuje tytuły, frazy, terminy publikacji, docelowe adresy, odnośniki do dokumentów oraz brief lub tekst. Etapy obejmują planowanie, pisanie, napisany tekst, akceptację i publikację. Status można zmienić w edycji wpisu. Lista umożliwia wyszukiwanie i filtrowanie.
+- **Podstrony** dodaje się ręcznie, do 500 wierszy w jednej operacji. Wklejaj pełne adresy z domeny projektu lub ścieżki zaczynające się od ukośnika. System pomija duplikaty oraz fragmenty po znaku #. Jeden błędny adres wstrzymuje zapis całej paczki. Po wybraniu wiersza uzupełnij proponowane meta title i meta description, dodaj własne pozycje, odhacz wykonane prace i wybierz **Zapisz**. Każda podstrona ma osobne komentarze, które wysyła się niezależnie od zapisu listy zmian.
+- Pracownicy przypisani do firmy i administrator zarządzają wpisami. Klient widzi także szkice, briefy, listy optymalizacji i komentarze we własnym projekcie. Może dodać komentarz do podstrony. Usunięcie podstrony z CRM usuwa jej lokalne komentarze. CRM nie wprowadza zmian na stronie WWW.
+
+## Prawdziwe konta i dane
+
+1. Zatrzymaj demonstrację. Skopiuj `.env.example` do `.env` tylko wtedy, gdy taki plik jeszcze nie istnieje. Ustaw `CRM_DEMO=0` również w środowisku procesu. Zmienne środowiskowe mają pierwszeństwo przed plikiem. Nie udostępniaj trybu demo przez publiczny serwer ani reverse proxy.
+2. Przygotuj pustą bazę PostgreSQL. Podaj jej adres `postgresql+psycopg://...` w `DATABASE_URL`. Przy pierwszym starcie aplikacja tworzy tabele i zakłada konto z `ADMIN_EMAIL`. Zmiana zmiennej nie usuwa poprzedniego administratora. Bez zmiennej DATABASE_URL serwer korzysta z lokalnej bazy `crm.sqlite`.
+3. Skonfiguruj klienta OAuth typu Web w Google Cloud z originem HTTPS domeny CRM. Wpisz jego publiczne ID w `GOOGLE_CLIENT_ID`. Backend [weryfikuje token Google](https://developers.google.com/identity/gsi/web/guides/verify-google-id-token), wymaga potwierdzonego adresu oraz zgodności z listą. Po pierwszym logowaniu konto jest powiązane z identyfikatorem Google sub. Sesja wygasa po 12 godzinach. W trybie właściwym cookie wymaga HTTPS.
+4. Włącz Search Console API i Analytics Data API. Ustaw `GOOGLE_APPLICATION_CREDENTIALS` na pełną ścieżkę do pliku JSON konta usługi poza katalogiem aplikacji i poza repozytorium. Daj temu kontu dostęp do odczytu tylko wymaganych usług w Search Console i GA4. Klucza nie wprowadzaj do przeglądarki.
+5. Uruchom serwer za reverse proxy z TLS. Przekazuj ścieżki strony i API do tego samego serwera. Do produkcji przygotuj kopie zapasowe i zarządzanie migracjami schematu.
+
+```powershell
+$env:CRM_DEMO = '0'
+.\.venv\Scripts\python.exe -m uvicorn server.main:app --host 127.0.0.1 --port 8000
+```
+
+### Raporty
+
+W edycji klienta administrator może skonfigurować [Search Console](https://developers.google.com/webmaster-tools/v1/searchanalytics/query) przez `sc-domain:example.com` lub dokładny prefiks `https://www.example.com/` oraz [GA4](https://developers.google.com/analytics/devguides/reporting/data/v1/rest/v1beta/properties/runReport) przez numeryczny identyfikator usługi. Zmiana źródeł czyści lokalne statystyki tego klienta. Po zapisie wybierz **Synchronizuj** na karcie kontaktu. Przycisk importuje 180 dni do wczoraj. W demo integracje są wyłączone.
+
+Do aktualizacji wszystkich skonfigurowanych klientów można użyć Harmonogramu zadań Windows lub crona. Ustaw katalog roboczy na katalog projektu i uruchamiaj `.venv\Scripts\python.exe -m server.sync`. Pierwszy import pobiera 180 dni. Kolejne pobierają co najmniej 7 dni, żeby uwzględnić korekty Google. Opcja `--full` ponawia import 180 dni. Zadania cyklicznego nie zainstalowano. Błąd pojedynczego projektu powoduje niezerowy kod wyjścia, a jego dotychczasowe dane pozostają w bazie.
+
+Wykres porównuje ostatnie 7, 30 lub 90 pełnych dni kalendarzowych z poprzednim okresem. CTR wynika z sum kliknięć i wyświetleń, a średnia pozycja jest ważona wyświetleniami. GA4 pokazuje sesje i kluczowe zdarzenia ze wszystkich kanałów. Dni bez odpowiedzi w raporcie oraz brakujące źródło przy częściowej konfiguracji są traktowane jak zero. Przy ocenie ostatnich dni uwzględnij opóźnienie raportowania Google.
+
+## Skala i zakres
+
+Baza przechowuje jeden rekord na klienta i dzień. Widok raportowy agreguje rekordy w SQL, z ograniczeniem do dwóch okresów. Nie są przechowywane surowe wiersze zapytań i adresów URL. Import CLI przetwarza klientów kolejno. Przed zwiększeniem skali warto zmierzyć czas importu i zapytań na reprezentatywnej próbce, wprowadzić kolejkę prac i paginację. Lista klientów, zadania oraz dokumenty dostępne użytkownikowi są obecnie pobierane razem. Komentarze są pobierane przy otwarciu projektu. Testów obciążeniowych ani testu na produkcyjnym PostgreSQL nie wykonano.
+
+Własne narzędzia SEO pozostają na kolejny etap. Za ruch interfejsu odpowiadają GSAP i Lenis z uwzględnieniem ograniczenia animacji w systemie. Znak i fonty pochodzą z lokalnego projektu strony firmowej.
+
+## Testy
+
+```powershell
+.\.venv\Scripts\python.exe -m pytest -q
+npm.cmd test
+```
+
+Testy API używają pamięciowej bazy SQLite oraz symulowanych odpowiedzi Google. Testy Playwright wymagają uruchomionego demo na 127.0.0.1:8000, oryginalnego zestawu przykładowych klientów i zainstalowanego Chrome. Tworzą i usuwają próbne zadanie oraz stronę bazy wiedzy. Zrzuty ekranu trafiają do `test-results`.

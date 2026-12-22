@@ -1,0 +1,1079 @@
+import { useEffect, useRef, useState } from "react";
+import { createRoot } from "react-dom/client";
+import { gsap } from "gsap";
+import Lenis from "lenis";
+import {
+  LayoutDashboard,
+  UsersRound,
+  KanbanSquare,
+  BookOpen,
+  Files,
+  Settings2,
+  Search,
+  Bell,
+  Plus,
+  CalendarDays,
+  ChevronDown,
+  ChevronsUpDown,
+  PanelLeftClose,
+  PanelLeftOpen,
+  ShieldCheck,
+  Menu,
+  ArrowLeft,
+  ArrowRight,
+  Pencil,
+  RefreshCw,
+  LogOut,
+  Globe,
+  Square,
+  CheckSquare,
+  Building2,
+  CircleCheck,
+} from "lucide-react";
+import {
+  roleName,
+  type Session,
+  type Workspace,
+  type User,
+  type Client,
+  type Task,
+  type Doc,
+  type Report,
+  type Lang,
+  type T,
+  languages,
+  api,
+  translate,
+  message,
+  iso,
+  dayLabel,
+  shift,
+  statusLabels,
+} from "./model";
+import { Trend, Donut, SourceChart } from "./charts";
+import { ClientTabs, Shortcuts, Records } from "./projects";
+import { Dialog } from "./Dialog";
+import { ClientTable, Board, CustomerDetails, Library, Access } from "./views";
+import { ClientForm, TaskForm, DocForm, AccessForm } from "./forms";
+import "lenis/dist/lenis.css";
+import "./style.css";
+import "./projects.css";
+
+function Brand() {
+  return (
+    <div className="brand">
+      <svg viewBox="0 0 32 26">
+        <path fill="#121527" d="M0 26 15 0h8L8 26z" />
+        <path fill="#3848ed" d="M10 26 25 0h7L17 26z" />
+        <path fill="#9ca4e5" d="M20 26 32 6v20z" />
+      </svg>
+      <span>
+        Adamczyk<b>.TOP</b>
+      </span>
+    </div>
+  );
+}
+
+function Login({
+  session,
+  login,
+  t,
+}: {
+  session: Session;
+  login: (s: string) => void;
+  t: T;
+}) {
+  const ref = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (!session.googleId) return;
+    const script = document.createElement("script");
+    script.src = "https://accounts.google.com/gsi/client";
+    script.onload = () => {
+      const g = (window as any).google.accounts.id;
+      g.initialize({
+        client_id: session.googleId,
+        callback: (r: { credential: string }) => login(r.credential),
+      });
+      g.renderButton(ref.current, { theme: "outline", size: "large" });
+    };
+    document.head.append(script);
+    return () => script.remove();
+  }, [session.googleId]);
+  return (
+    <div className="center">
+      <div className="card login">
+        <Brand />
+        <h2>
+          {t(
+            "Zaloguj się do CRM",
+            "Sign in to CRM",
+            "Acceder al CRM",
+            "Bei CRM anmelden",
+            "Autentificare CRM",
+          )}
+        </h2>
+        <div ref={ref} />
+        {session.demo ? (
+          <>
+            {["radek", "anna", "julia"].map((u, i) => (
+              <button
+                className="btn"
+                key={u}
+                onClick={() => login(u + "@example.com")}
+              >
+                Demo · {roleName(t, ["admin", "staff", "client"][i])}
+              </button>
+            ))}
+          </>
+        ) : (
+          <p>
+            {session.googleId
+              ? t(
+                  "Dostęp tylko dla zaproszonych kont Google.",
+                  "Invited Google accounts only.",
+                  "Solo cuentas de Google invitadas.",
+                  "Nur eingeladene Google-Konten.",
+                  "Doar conturi Google invitate.",
+                )
+              : "ADMIN_EMAIL · GOOGLE_CLIENT_ID"}
+          </p>
+        )}
+      </div>
+    </div>
+  );
+}
+type Modal =
+  | { kind: "search" | "bell" | "settings" }
+  | { kind: "user"; item?: Workspace["users"][number] }
+  | { kind: "client"; item?: Client }
+  | { kind: "task"; item?: Partial<Task> }
+  | { kind: "doc" | "template"; item?: Doc };
+
+function Root() {
+  const [lang, setLang] = useState<Lang>(
+    (localStorage.lang in languages ? localStorage.lang : "pl") as Lang,
+  );
+  const t = translate(lang);
+  const [session, setSession] = useState<Session>(),
+    [error, fail] = useState("");
+  function handle(err: unknown) {
+    if ((err as Error).message === "401") location.reload();
+    else fail(message(t, err));
+  }
+  async function boot(auto = false) {
+    try {
+      const s = await api<Session>("session");
+      if (auto && s.demo && !s.user && !localStorage.loggedOut) {
+        await login("radek@example.com");
+        return;
+      }
+      setSession(s);
+    } catch (e) {
+      handle(e);
+    }
+  }
+  async function login(credential: string) {
+    try {
+      await api("login", { credential });
+      localStorage.removeItem("loggedOut");
+      await boot();
+    } catch (e) {
+      handle(e);
+    }
+  }
+  useEffect(() => {
+    boot(true);
+  }, []);
+  useEffect(() => {
+    document.documentElement.lang = lang;
+    localStorage.lang = lang;
+  }, [lang]);
+  if (!session) return <div className="center">{error || <Brand />}</div>;
+  return (
+    <>
+      {session.user ? (
+        <CRM {...{ session, user: session.user, lang, setLang, t }} />
+      ) : (
+        <Login {...{ session, login, t }} />
+      )}
+      {error && (
+        <button className="toast error" onClick={() => fail("")}>
+          {error} ×
+        </button>
+      )}
+    </>
+  );
+}
+function CRM({
+  session,
+  user,
+  lang,
+  setLang,
+  t,
+}: {
+  session: Session;
+  user: User;
+  lang: Lang;
+  setLang: (l: Lang) => void;
+  t: T;
+}) {
+  const admin = user.role === "admin",
+    external = user.role === "client";
+  const [data, store] = useState<Workspace>(),
+    [report, showReport] = useState<Report>();
+  const companyKey = "crm.company." + user.email;
+  const [boardClient, setBoardClient] = useState(0);
+  const [gscMetrics, setGscMetrics] = useState([0, 1]);
+  const [gaMetrics, setGaMetrics] = useState([4, 5]);
+  const mineKey = "crm.mine." + user.email;
+  const [meMode, setMeMode] = useState(
+    () =>
+      location.hash === "#board/mine" || localStorage.getItem(mineKey) === "1",
+  );
+  function toggleMe(value: boolean) {
+    setMeMode(value);
+    localStorage.setItem(mineKey, value ? "1" : "0");
+  }
+  const [selected, scope] = useState(
+      () => localStorage.getItem(companyKey) || "",
+    ),
+    [days, period] = useState(30),
+    [modal, show] = useState<Modal>(),
+    [mobile, toggle] = useState(false),
+    [small, collapse] = useState(false);
+  const [route, go] = useState(location.hash.slice(1) || "home"),
+    [query, search] = useState("");
+  const [notice, notify] = useState(""),
+    [error, fail] = useState(""),
+    [busy, wait] = useState(false),
+    [version, reload] = useState(0);
+  const [path, id, subview] = route.split("/");
+  const tab = subview === "content" || subview === "urls" ? subview : "";
+  const page = external
+    ? "client"
+    : path === "access" && !admin
+      ? "home"
+      : [
+            "home",
+            "clients",
+            "client",
+            "board",
+            "doc",
+            "template",
+            "access",
+          ].includes(path)
+        ? path
+        : "home";
+  const cid = user.client || (page === "client" ? Number(id) : 0);
+  const client = data?.clients.find((c) => c.id === cid);
+  const section = page === "client" && !external ? "clients" : page;
+  useEffect(() => {
+    if (!external && page === "client" && data && !client) {
+      api<Workspace>("workspace")
+        .then((d) => {
+          if (d.clients.some((c) => c.id === cid)) store(d);
+          else navigate("clients");
+        })
+        .catch(handle);
+    }
+  }, [page, cid, !!data, !!client]);
+  const companies = data?.companies ?? session.companies;
+  const company =
+    companies.length === 1
+      ? companies[0]
+      : companies.includes(selected)
+        ? selected
+        : "";
+  const filter = page === "client" ? "" : company;
+  const allCompanies = t(
+    "Wszystkie firmy",
+    "All companies",
+    "Todas las empresas",
+    "Alle Firmen",
+    "Toate companiile",
+  );
+  const firmLabel = t("Firma", "Company", "Empresa", "Firma", "Companie");
+  function switchCompany(next: string) {
+    if (next !== company) setBoardClient(0);
+    scope(next);
+    localStorage.setItem(companyKey, next);
+    if (page === "client") navigate("clients");
+  }
+  const nav = [
+    [
+      "home",
+      t("Przegląd", "Overview", "Resumen", "Übersicht", "Prezentare"),
+      LayoutDashboard,
+    ],
+    [
+      "clients",
+      t("Klienci", "Clients", "Clientes", "Kunden", "Clienți"),
+      UsersRound,
+    ],
+    [
+      "board",
+      t("Zadania", "Tasks", "Tareas", "Aufgaben", "Sarcini"),
+      KanbanSquare,
+    ],
+    [
+      "doc",
+      t(
+        "Baza wiedzy",
+        "Knowledge base",
+        "Base de conocimiento",
+        "Wissensdatenbank",
+        "Bază de cunoștințe",
+      ),
+      BookOpen,
+    ],
+    [
+      "template",
+      t(
+        "Szablony zadań",
+        "Task templates",
+        "Plantillas",
+        "Vorlagen",
+        "Șabloane",
+      ),
+      Files,
+    ],
+    [
+      "access",
+      t("Dostępy", "Access", "Accesos", "Zugänge", "Acces"),
+      ShieldCheck,
+    ],
+    [
+      "client",
+      t(
+        "Mój projekt",
+        "My project",
+        "Mi proyecto",
+        "Mein Projekt",
+        "Proiectul meu",
+      ),
+      LayoutDashboard,
+    ],
+  ] as const;
+  const title = nav.find((n) => n[0] === page)?.[1];
+  const labels = statusLabels(t);
+  const newTask = t(
+    "Nowe zadanie",
+    "New task",
+    "Nueva tarea",
+    "Neue Aufgabe",
+    "Sarcină nouă",
+  );
+  const settings = t(
+    "Ustawienia",
+    "Settings",
+    "Ajustes",
+    "Einstellungen",
+    "Setări",
+  );
+  const find = t("Szukaj", "Search", "Buscar", "Suchen", "Caută");
+  const bell = t(
+    "Terminy zadań",
+    "Task deadlines",
+    "Plazos",
+    "Fristen",
+    "Termene",
+  );
+  const all = t(
+    "Zobacz wszystkie",
+    "View all",
+    "Ver todo",
+    "Alle anzeigen",
+    "Vezi toate",
+  );
+  const addClient = t(
+    "Dodaj klienta",
+    "Add client",
+    "Añadir cliente",
+    "Kunde hinzufügen",
+    "Adaugă client",
+  );
+  const edit = t("Edytuj", "Edit", "Editar", "Bearbeiten", "Editează");
+  function open(m?: Modal) {
+    fail("");
+    show(m);
+    search("");
+    toggle(false);
+  }
+  function navigate(next: string) {
+    open();
+    if (route !== next) location.hash = next;
+    window.scrollTo(0, 0);
+  }
+  function handle(err: unknown) {
+    if ((err as Error).message === "401") location.reload();
+    else fail(message(t, err));
+  }
+  async function save(url: string, body?: unknown, method?: string) {
+    if (busy) return;
+    wait(true);
+    fail("");
+    try {
+      const result = await api<number>(url, body, method);
+      if (url === "logout") {
+        localStorage.loggedOut = "1";
+        history.replaceState(null, "", location.pathname);
+        location.reload();
+        return;
+      }
+      open();
+      reload((v) => v + 1);
+      if (url === "clients") {
+        if (company) switchCompany((body as Client).company);
+        navigate("client/" + result);
+      }
+      if (url === "pages" && method !== "DELETE")
+        navigate((body as Doc).kind + "/" + result);
+      notify(t("Zapisano", "Saved", "Guardado", "Gespeichert", "Salvat"));
+    } catch (e) {
+      handle(e);
+    } finally {
+      wait(false);
+    }
+  }
+  useEffect(() => {
+    if (!notice) return;
+    const timer = setTimeout(() => notify(""), 2200);
+    return () => clearTimeout(timer);
+  }, [notice]);
+  useEffect(() => {
+    const hash = () => {
+      go(location.hash.slice(1) || "home");
+      open();
+      window.scrollTo(0, 0);
+    };
+    function key(e: KeyboardEvent) {
+      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "k") {
+        e.preventDefault();
+        open({ kind: "search" });
+      }
+      if (e.key === "Escape") toggle(false);
+    }
+    window.addEventListener("keydown", key);
+    window.addEventListener("hashchange", hash);
+    const lenis = matchMedia("(prefers-reduced-motion: reduce)").matches
+      ? null
+      : new Lenis({
+          autoRaf: true,
+          lerp: 0.22,
+          allowNestedScroll: true,
+          prevent: (node) => !!node.closest("dialog,aside,.board,textarea"),
+        });
+    return () => {
+      window.removeEventListener("keydown", key);
+      window.removeEventListener("hashchange", hash);
+      lenis?.destroy();
+    };
+  }, []);
+  useEffect(() => {
+    let current = true;
+    api<Workspace>("workspace")
+      .then((d) => current && store(d))
+      .catch(handle);
+    return () => {
+      current = false;
+    };
+  }, [version]);
+  useEffect(() => {
+    let current = true;
+    if (["client", "home", "clients"].includes(page)) {
+      showReport(undefined);
+      api<Report>(
+        "report?days=" +
+          days +
+          "&company=" +
+          encodeURIComponent(filter) +
+          (cid ? "&cid=" + cid : ""),
+      )
+        .then((d) => current && showReport(d))
+        .catch(handle);
+    }
+    return () => {
+      current = false;
+    };
+  }, [filter, cid, days, version, page]);
+  useEffect(() => {
+    if (!data || matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+    const ctx = gsap.context(() => {
+      gsap.fromTo(
+        "main .card",
+        { opacity: 0.6, y: 9 },
+        {
+          opacity: 1,
+          y: 0,
+          duration: 0.36,
+          ease: "power2.out",
+          stagger: 0.032,
+          clearProps: "transform,opacity",
+        },
+      );
+    });
+    return () => ctx.revert();
+  }, [route, !!data, !!report]);
+  if (!data) return <div className="center">{error || <Brand />}</div>;
+  const projects = data.clients.filter((c) => !filter || c.company === filter);
+  const ids = new Set(projects.map((c) => c.id));
+  const selectedClient =
+    page === "board" && ids.has(boardClient) ? boardClient : 0;
+  const tasks = data.tasks.filter((k) =>
+    cid ? k.client === cid : ids.has(k.client),
+  );
+  const mine = tasks.filter(
+    (k) => k.status !== 3 && (external || k.owner === user.email),
+  );
+  const due = mine.filter((k) => k.due <= iso());
+  const project = (id: number) => data.clients.find((c) => c.id === id)!;
+  const openTask = (item?: Partial<Task>) => open({ kind: "task", item });
+  const taskRows = (items: Task[]) =>
+    items.length ? (
+      items.map((k) => (
+        <div key={k.id} className="taskRow row">
+          {!external && (
+            <button
+              className="plain"
+              aria-label={labels[3]}
+              onClick={() => save("tasks", { ...k, status: 3 })}
+            >
+              {k.status === 3 ? <CheckSquare /> : <Square />}
+            </button>
+          )}
+          <button className="left grow" onClick={() => openTask(k)}>
+            <strong>{k.title}</strong>
+            <small>{project(k.client)?.name}</small>
+          </button>
+          <small className={k.due <= iso() ? "due" : ""}>
+            {k.due === iso()
+              ? t("Dzisiaj", "Today", "Hoy", "Heute", "Azi")
+              : k.due === shift(iso(), 1)
+                ? t("Jutro", "Tomorrow", "Mañana", "Morgen", "Mâine")
+                : dayLabel(k.due, lang)}
+          </small>
+        </div>
+      ))
+    ) : (
+      <p className="empty">
+        {t(
+          "Brak zadań",
+          "No tasks",
+          "Sin tareas",
+          "Keine Aufgaben",
+          "Nicio sarcină",
+        )}
+      </p>
+    );
+  const menu = nav.filter(([key]) =>
+    external
+      ? key === "client"
+      : key !== "client" && (admin || key !== "access"),
+  );
+  const navLink = ([key, text, Icon]: (typeof nav)[number]) => (
+    <button
+      key={key}
+      title={text}
+      className={section === key ? "active" : ""}
+      onClick={() => navigate(key)}
+    >
+      <Icon />
+      <span>{text}</span>
+      {key === "board" && !!mine.length && <em>{mine.length}</em>}
+    </button>
+  );
+  const actions = { t, lang, save, busy, data, user };
+  const today = new Date().toLocaleDateString(lang, {
+    weekday: "long",
+    day: "numeric",
+    month: "long",
+    year: "numeric",
+  });
+  const showTask = page === "board" || page === "home" || page === "client";
+  const matches = (s: string) => s.toLowerCase().includes(query.toLowerCase());
+  return (
+    <div
+      className={"app " + (mobile ? "mobile " : "") + (small ? "compact" : "")}
+    >
+      {mobile && (
+        <button aria-label="×" className="veil" onClick={() => toggle(false)} />
+      )}
+      <aside>
+        <div className="split">
+          <button onClick={() => navigate("home")}>
+            <Brand />
+          </button>
+          <button
+            className="plain collapse"
+            onClick={() => collapse(!small)}
+            aria-label="Sidebar"
+          >
+            {small ? <PanelLeftOpen /> : <PanelLeftClose />}
+          </button>
+        </div>
+
+        <nav>
+          <h4>
+            {t(
+              "Menu główne",
+              "Main menu",
+              "Menú principal",
+              "Hauptmenü",
+              "Meniu principal",
+            )}
+          </h4>
+          {menu.filter((n) => n[0] !== "access").map(navLink)}
+        </nav>
+
+        <nav className="foot">
+          {menu.filter((n) => n[0] === "access").map(navLink)}
+          <button title={settings} onClick={() => open({ kind: "settings" })}>
+            <Settings2 />
+            <span>{settings}</span>
+          </button>
+        </nav>
+      </aside>
+      <div className="navbar" role="toolbar" aria-label="CRM">
+        <button className="mini" onClick={() => toggle(true)} aria-label="Menu">
+          <Menu size={21} />
+        </button>
+        {!external && (
+          <label className="select company-switch">
+            <Building2 size={17} />
+            <span>{company || allCompanies}</span>
+            {companies.length > 1 && (
+              <>
+                <ChevronDown size={16} />
+                <select
+                  aria-label={firmLabel}
+                  value={company}
+                  onChange={(e) => switchCompany(e.target.value)}
+                >
+                  <option value="">{allCompanies}</option>
+                  {companies.map((c) => (
+                    <option key={c}>{c}</option>
+                  ))}
+                </select>
+              </>
+            )}
+          </label>
+        )}
+        <button
+          className="search"
+          aria-label={find}
+          onClick={() => open({ kind: "search" })}
+        >
+          <Search size={17} />
+          <span>{find}...</span>
+          <kbd>Ctrl K</kbd>
+        </button>
+        <button
+          className="circle bell"
+          onClick={() => open({ kind: "bell" })}
+          aria-label={bell}
+        >
+          <Bell size={19} />
+          {!!due.length && <i />}
+        </button>
+
+        <button
+          className="user"
+          aria-label={user.name + " · " + settings}
+          onClick={() => open({ kind: "settings" })}
+        >
+          {session.demo && admin ? (
+            <img src="/radek.webp" />
+          ) : (
+            <i>{user.name[0]}</i>
+          )}
+          <span>
+            {user.name}
+            <small>
+              {roleName(t, user.role)}
+              {session.demo ? " · Demo" : ""}
+            </small>
+          </span>
+          <ChevronsUpDown />
+        </button>
+      </div>
+      <main>
+        <header>
+          <div>
+            {page === "client" && !external && (
+              <button className="row back" onClick={() => navigate("clients")}>
+                <ArrowLeft size={15} />
+                {nav[1][1]}
+              </button>
+            )}
+            <h1>
+              {page === "home" ? (
+                <>
+                  {t("Dzień dobry", "Hello", "Hola", "Hallo", "Bună")},{" "}
+                  {user.name.split(" ")[0]}
+                  <svg className="rays" viewBox="0 0 28 26">
+                    <path
+                      d="M4 13L7 3M12 17L22 7M16 24L26 22"
+                      fill="none"
+                      stroke="#3848ed"
+                      strokeLinecap="round"
+                      strokeWidth="3.5"
+                    />
+                  </svg>
+                </>
+              ) : (
+                client?.name || title
+              )}
+            </h1>
+            {page === "home" && <small className="date">{today}</small>}
+            {client && <small>{client.domain}</small>}
+          </div>
+          <div className="actions row">
+            {["home", "clients", "client"].includes(page) &&
+              !(client && tab) && (
+                <label className="select range">
+                  <CalendarDays size={17} />
+                  {t("Ostatnie", "Last", "Últimos", "Letzte", "Ultimele")}{" "}
+                  {days} {t("dni", "days", "días", "Tage", "zile")}
+                  <ChevronDown size={16} />
+                  <select
+                    aria-label="Days"
+                    value={days}
+                    onChange={(e) => period(+e.target.value)}
+                  >
+                    {[7, 30, 90].map((d) => (
+                      <option key={d} value={d}>
+                        {d} {t("dni", "days", "días", "Tage", "zile")}
+                      </option>
+                    ))}
+                  </select>
+                </label>
+              )}
+            {client && !external && (
+              <button
+                className="circle"
+                aria-label={edit}
+                title={edit}
+                onClick={() => open({ kind: "client", item: client })}
+              >
+                <Pencil size={17} />
+              </button>
+            )}
+            {!external && (
+              <button
+                className="btn primary"
+                onClick={() =>
+                  showTask && projects.length
+                    ? openTask({
+                        client: cid || selectedClient || projects[0]?.id,
+                      })
+                    : open({
+                        kind:
+                          showTask || page === "clients"
+                            ? "client"
+                            : page === "access"
+                              ? "user"
+                              : page === "doc"
+                                ? "doc"
+                                : "template",
+                      })
+                }
+              >
+                <Plus size={19} />
+                {showTask && projects.length
+                  ? newTask
+                  : showTask || page === "clients"
+                    ? addClient
+                    : page === "access"
+                      ? t(
+                          "Nadaj dostęp",
+                          "Grant access",
+                          "Dar acceso",
+                          "Zugriff geben",
+                          "Acordă acces",
+                        )
+                      : page === "doc"
+                        ? t(
+                            "Nowa strona",
+                            "New page",
+                            "Nueva página",
+                            "Neue Seite",
+                            "Pagină nouă",
+                          )
+                        : t(
+                            "Nowy szablon",
+                            "New template",
+                            "Nueva plantilla",
+                            "Neue Vorlage",
+                            "Șablon nou",
+                          )}
+              </button>
+            )}
+          </div>
+        </header>
+
+        {client && (
+          <ClientTabs
+            t={t}
+            tab={tab}
+            change={(s) => navigate("client/" + client.id + (s ? "/" + s : ""))}
+          />
+        )}
+        {client && tab ? (
+          <Records
+            key={client.id + tab}
+            {...{ client, t, lang, readOnly: external }}
+            kind={tab}
+          />
+        ) : (
+          (page === "home" || client) && (
+            <div className={"dashboard" + (client ? " client-overview" : "")}>
+              {client ? (
+                <>
+                  <div className="client-reports">
+                    {report ? (
+                      <>
+                        <SourceChart
+                          source="gsc"
+                          active={gscMetrics}
+                          setActive={setGscMetrics}
+                          {...{ report, t, lang, days }}
+                        />
+                        <SourceChart
+                          source="ga"
+                          active={gaMetrics}
+                          setActive={setGaMetrics}
+                          {...{ report, t, lang, days }}
+                        />
+                      </>
+                    ) : (
+                      <div className="loading" />
+                    )}
+                  </div>
+                  <Shortcuts
+                    key={client.id}
+                    {...{ client, t, lang, readOnly: external }}
+                  />
+                </>
+              ) : report ? (
+                <Trend {...{ report, t, lang, days }} />
+              ) : (
+                <div className="loading" />
+              )}
+              <Donut
+                tasks={tasks}
+                t={t}
+                open={
+                  client
+                    ? undefined
+                    : (status) =>
+                        navigate(
+                          "board" + (status === undefined ? "" : "/" + status),
+                        )
+                }
+              />
+              {client ? (
+                <CustomerDetails
+                  {...actions}
+                  {...{ client, tasks, version, openTask }}
+                  sync={admin && !session.demo && !!(client.gsc || client.ga)}
+                />
+              ) : (
+                <>
+                  <ClientTable
+                    {...{ t, lang, projects, tasks, report, navigate }}
+                    short
+                  />
+                  <section className="card my">
+                    <div className="split">
+                      <h2>
+                        {t(
+                          "Moje zadania",
+                          "My tasks",
+                          "Mis tareas",
+                          "Meine Aufgaben",
+                          "Sarcinile mele",
+                        )}
+                      </h2>
+                      <button
+                        className="link"
+                        onClick={() => {
+                          toggleMe(true);
+                          navigate("board");
+                        }}
+                      >
+                        {all}
+                        <ArrowRight size={15} />
+                      </button>
+                    </div>
+                    {taskRows(mine.slice(0, 5))}
+                  </section>
+                </>
+              )}
+            </div>
+          )
+        )}
+        {page === "clients" && (
+          <ClientTable {...{ t, lang, projects, tasks, report, navigate }} />
+        )}
+        {page === "board" && (
+          <Board
+            client={selectedClient}
+            selectClient={setBoardClient}
+            {...actions}
+            {...{ tasks, projects, navigate, openTask }}
+            {...{
+              company,
+              switchCompany,
+              allCompanies,
+              companies,
+              meMode,
+              toggleMe,
+            }}
+            key={company}
+            mode={id}
+          />
+        )}
+        {(page === "doc" || page === "template") && (
+          <Library
+            {...actions}
+            {...{ navigate, openTask }}
+            kind={page}
+            id={+id}
+            edit={(item) => open({ kind: page, item })}
+          />
+        )}
+        {page === "access" && admin && (
+          <Access {...actions} edit={(item) => open({ kind: "user", item })} />
+        )}
+      </main>
+      {modal && (
+        <Dialog close={() => open()}>
+          {modal.kind === "settings" && (
+            <>
+              <h2>{settings}</h2>
+              <p>{user.email}</p>
+              <label>
+                <Globe size={16} />{" "}
+                {t("Język", "Language", "Idioma", "Sprache", "Limbă")}
+                <select
+                  value={lang}
+                  onChange={(e) => setLang(e.target.value as Lang)}
+                >
+                  {Object.entries(languages).map(([v, n]) => (
+                    <option key={v} value={v}>
+                      {n}
+                    </option>
+                  ))}
+                </select>
+              </label>
+              <button className="btn" onClick={() => save("logout", {})}>
+                <LogOut size={17} />
+                {t(
+                  "Wyloguj się",
+                  "Log out",
+                  "Salir",
+                  "Abmelden",
+                  "Deconectare",
+                )}
+              </button>
+            </>
+          )}
+          {modal.kind === "search" && (
+            <>
+              <h2>{find}</h2>
+              <input
+                autoFocus
+                placeholder={find + "…"}
+                value={query}
+                onChange={(e) => search(e.target.value)}
+              />
+              {menu
+                .filter((n) => matches(n[1]))
+                .map(([k, n, Icon]) => (
+                  <button
+                    className="result"
+                    key={k}
+                    onClick={() => navigate(k)}
+                  >
+                    <Icon />
+                    {n}
+                  </button>
+                ))}
+              {projects
+                .filter((c) => matches(c.name + " " + c.domain))
+                .map((c) => (
+                  <button
+                    className="result"
+                    key={c.id}
+                    onClick={() => navigate("client/" + c.id)}
+                  >
+                    <UsersRound />
+                    {c.name}
+                  </button>
+                ))}
+              {data.pages
+                .filter((d) => matches(d.title + " " + d.body))
+                .map((d) => (
+                  <button
+                    className="result"
+                    key={d.id}
+                    onClick={() => navigate(d.kind + "/" + d.id)}
+                  >
+                    <BookOpen />
+                    {d.title}
+                  </button>
+                ))}
+              {taskRows(tasks.filter((k) => matches(k.title)).slice(0, 40))}
+            </>
+          )}
+          {modal.kind === "bell" && (
+            <>
+              <h2>{bell}</h2>
+              {taskRows(mine.slice(0, 15))}
+            </>
+          )}
+          {modal.kind === "user" && (
+            <AccessForm {...actions} item={modal.item} />
+          )}
+          {modal.kind === "client" && (
+            <ClientForm
+              {...actions}
+              companies={companies}
+              demo={session.demo}
+              company={company}
+              item={modal.item}
+            />
+          )}
+          {modal.kind === "task" && (
+            <TaskForm
+              {...actions}
+              data={{ ...data, clients: projects }}
+              item={modal.item}
+            />
+          )}
+          {(modal.kind === "doc" || modal.kind === "template") && (
+            <DocForm {...actions} kind={modal.kind} item={modal.item} />
+          )}
+          {error && <p className="error">{error}</p>}
+        </Dialog>
+      )}
+      {!modal && error && (
+        <button className="toast error" onClick={() => fail("")}>
+          {error} ×
+        </button>
+      )}
+      {notice && (
+        <div className="toast">
+          <CircleCheck size={18} />
+          {notice}
+        </div>
+      )}
+      {busy && (
+        <div className="saving">
+          <RefreshCw />
+        </div>
+      )}
+    </div>
+  );
+}
+createRoot(document.getElementById("root")!).render(<Root />);

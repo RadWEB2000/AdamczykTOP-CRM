@@ -20,6 +20,9 @@ clients = Table("clients", meta,
     C("gsc", S, default=""), C("ga", S, default=""))
 users = Table("users", meta, C("email", S, primary_key=True), C("name", S),
     C("role", S), C("client", I, FK("clients.id")), C("subject", S, unique=True))
+memberships = Table("memberships", meta,
+    C("email", S, FK("users.email"), primary_key=True),
+    C("company", S, primary_key=True))
 sessions = Table("sessions", meta, C("token", S, primary_key=True),
     C("email", S, FK("users.email"), index=True), C("expires", Float))
 tasks = Table("tasks", meta, C("id", I, primary_key=True), C("client", I, FK("clients.id")),
@@ -36,12 +39,16 @@ daily = Table("daily", meta, C("client", I, FK("clients.id"), primary_key=True),
 def init():
     meta.create_all(engine)
     with engine.begin() as db:
-        if not admin or db.scalar(select(users.c.email).where(users.c.email == admin)):
-            return
-        db.execute(users.insert().values(email=admin, name="Radosław Adamczyk" if demo else admin,
-                                         role="admin"))
-        if demo:
-            seed(db)
+        if admin and not db.scalar(select(users.c.email).where(users.c.email == admin)):
+            db.execute(users.insert().values(email=admin, name="Radosław Adamczyk" if demo else admin,
+                                             role="admin"))
+            if demo:
+                seed(db)
+        # Legacy staff had access to every company. New staff always have at least one.
+        legacy = select(users.c.email).where(
+            users.c.role == "staff", ~users.c.email.in_(select(memberships.c.email)))
+        for email in db.scalars(legacy).all():
+            db.execute(memberships.insert(), [dict(email=email, company=c) for c in companies])
 
 def seed(db):
     rng = random.Random(42)
