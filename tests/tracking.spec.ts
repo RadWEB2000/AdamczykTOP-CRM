@@ -39,9 +39,19 @@ test("task time persists, can be stopped from the navbar and corrected in histor
     await page.goto("/#board");
     const card = page.locator(".ticket").filter({ hasText: title });
     const timer = page.locator(".active-timer");
-    await card.locator(".timer-button").click();
+    const panel = page.locator("dialog .tracking");
+    const duration = card.locator(".ticket-time .duration");
+    await expect(duration).toHaveText("00:00:00");
+    await expect(card.locator("button")).toHaveCount(1);
+    await duration.click();
+    await expect(timer).toHaveCount(0);
+    await card.locator(".ticket-open").click();
+    await panel.getByLabel("Uruchom licznik").click();
+    await expect(panel.getByLabel("Zatrzymaj licznik")).toBeVisible();
+    await page.keyboard.press("Escape");
     await expect(timer.locator(".active-title")).toHaveText(title);
-    await expect(timer.locator(".duration")).not.toHaveText("00:00:00");
+    await expect(duration).not.toHaveText("00:00:00");
+    await expect(card.locator(".timer-button")).toHaveCount(0);
     await page.reload();
     await expect(timer.locator(".active-title")).toHaveText(title);
     for (const width of [1440, 1024, 390]) {
@@ -59,7 +69,6 @@ test("task time persists, can be stopped from the navbar and corrected in histor
     await page.locator('nav button[title="Zadania"]').click();
     await expect(card.locator(".duration")).not.toHaveText("00:00:00");
     await card.locator(".ticket-open").click();
-    const panel = page.locator("dialog .tracking");
     await panel.getByText("Historia").click();
     await panel.getByLabel("Popraw czas").click();
     await panel.locator("input").fill("00:05:30");
@@ -72,6 +81,7 @@ test("task time persists, can be stopped from the navbar and corrected in histor
       "00:20:30",
     );
     await page.screenshot({ path: "test-results/crmtimepanel.png" });
+    await expect(duration).toHaveText("00:20:30");
     await panel.getByLabel("Uruchom licznik").click();
     await expect(panel.getByLabel("Zatrzymaj licznik")).toBeVisible();
     await page.locator("dialog select[name=status]").selectOption("6");

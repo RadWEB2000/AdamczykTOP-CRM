@@ -1,4 +1,5 @@
-import { useState, type FormEvent } from "react";
+import { useEffect, useState, type FormEvent } from "react";
+import { Checklist, type Check } from "./Checklist";
 import { TimePanel } from "./tracking";
 import { Bold, Heading2, List, SquareCheck, Trash2 } from "lucide-react";
 import Markdown from "react-markdown";
@@ -12,8 +13,12 @@ import {
   type Task,
   type Lang,
   languages,
+  api,
+  message,
+  colors,
   iso,
   statusLabels,
+  taskCategories,
   taskOrder,
 } from "./model";
 
@@ -198,6 +203,7 @@ export function AccessForm({
 }
 export function ClientForm({
   item: c,
+  data,
   companies,
   company,
   user,
@@ -211,8 +217,18 @@ export function ClientForm({
   company: string;
   demo: boolean;
 }) {
+  const [firm, setFirm] = useState(c?.company || company || companies[0]);
+  const [onboard, setOnboard] = useState(false);
+  const managers = data.users.filter(
+    (u) => u.role !== "client" && u.companies.includes(firm),
+  );
   return (
-    <form onSubmit={(e) => save("clients", { ...c, ...fields(e) })}>
+    <form
+      onSubmit={(e) => {
+        const f = fields(e);
+        save("clients", { ...c, ...f, manager: f.manager || null });
+      }}
+    >
       <h2>
         {c
           ? edit(t) + " · " + c.name
@@ -240,14 +256,43 @@ export function ClientForm({
           />
         </label>
       </div>
-      <label>
-        {t("Firma", "Company", "Empresa", "Firma", "Companie")}
-        <select name="company" defaultValue={c?.company || company}>
-          {companies.map((s) => (
-            <option key={s}>{s}</option>
-          ))}
-        </select>
-      </label>
+      <div className="pair">
+        <label>
+          {t("Firma", "Company", "Empresa", "Firma", "Companie")}
+          <select
+            name="company"
+            value={firm}
+            onChange={(e) => setFirm(e.target.value)}
+          >
+            {companies.map((s) => (
+              <option key={s}>{s}</option>
+            ))}
+          </select>
+        </label>
+        <label>
+          {t(
+            "Opiekun klienta",
+            "Account manager",
+            "Responsable",
+            "Kundenbetreuer",
+            "Responsabil client",
+          )}
+          <select
+            key={firm}
+            name="manager"
+            defaultValue={
+              c && c.company === firm ? c.manager || "" : user.email
+            }
+          >
+            <option value="">—</option>
+            {managers.map((u) => (
+              <option key={u.email} value={u.email}>
+                {u.name}
+              </option>
+            ))}
+          </select>
+        </label>
+      </div>
       <div className="pair">
         <label>
           {t(
@@ -280,6 +325,92 @@ export function ClientForm({
           ))}
         </select>
       </label>
+      <div className="pair">
+        <label>
+          CMS
+          <input
+            list="cms-options"
+            name="cms"
+            defaultValue={c?.cms}
+            maxLength={100}
+            placeholder="WordPress"
+          />
+        </label>
+        <datalist id="cms-options">
+          {[
+            "WordPress",
+            "PrestaShop",
+            "Shopify",
+            "Shoper",
+            "Magento",
+            "Webflow",
+            "Drupal",
+            "Joomla",
+            "Wix",
+            "Headless",
+          ].map((x) => (
+            <option key={x}>{x}</option>
+          ))}
+        </datalist>
+        <label>
+          {t(
+            "Technologie (po przecinku)",
+            "Technologies (comma separated)",
+            "Tecnologías (con comas)",
+            "Technologien (mit Kommas)",
+            "Tehnologii (cu virgule)",
+          )}
+          <input
+            name="technologies"
+            defaultValue={c?.technologies}
+            maxLength={1000}
+            placeholder="WooCommerce, PHP, GA4"
+          />
+        </label>
+      </div>
+      <div className="onboard-option">
+        <label className="row">
+          <input
+            type="checkbox"
+            checked={onboard}
+            onChange={(e) => setOnboard(e.target.checked)}
+          />
+          {t(
+            "Dodaj brakujące zadania startowe",
+            "Add missing onboarding tasks",
+            "Añadir tareas iniciales pendientes",
+            "Fehlende Startaufgaben anlegen",
+            "Adaugă sarcini inițiale lipsă",
+          )}
+        </label>
+        <small>
+          Onboarding ·{" "}
+          {t(
+            "4 zadania, 40 punktów",
+            "4 tasks, 40 steps",
+            "4 tareas, 40 pasos",
+            "4 Aufgaben, 40 Schritte",
+            "4 sarcini, 40 pași",
+          )}
+        </small>
+        {onboard && (
+          <label>
+            {t(
+              "Termin onboardingu",
+              "Onboarding due date",
+              "Fecha límite",
+              "Frist",
+              "Termen",
+            )}
+            <input
+              type="date"
+              name="onboarding"
+              required
+              defaultValue={iso()}
+            />
+          </label>
+        )}
+      </div>
       {user.role === "admin" && !demo && (
         <details>
           <summary>Google Search Console · GA4</summary>
@@ -336,8 +467,34 @@ export function TaskForm({
   const [selectedClient, selectClient] = useState(
     k?.client || data.clients[0]?.id,
   );
-  const firm = data.clients.find((c) => c.id === selectedClient)?.company;
-  const [assignee, assign] = useState(k?.owner || user.email);
+  const project = data.clients.find((c) => c.id === selectedClient);
+  const firm = project?.company;
+  const [assignee, assign] = useState(
+    k?.owner || project?.manager || user.email,
+  );
+  const [status, setStatus] = useState(k?.status || 0);
+  const [checks, setChecks] = useState<Check[] | null>(
+    k?.totalChecks ? null : [],
+  );
+  const [dirty, mark] = useState(false);
+  const [error, fail] = useState("");
+  const [preview, show] = useState(!!k?.id && !!k.body);
+  useEffect(() => {
+    if (!k?.totalChecks || user.role === "client") return;
+    let active = true;
+    api<{ checks: Check[]; revision: number }>("tasks/" + k.id + "/plan")
+      .then((p) => {
+        if (!active) return;
+        if (p.revision !== k.planRevision) throw Error("409");
+        setChecks(p.checks);
+      })
+      .catch((e) => {
+        if (active) fail(message(t, e));
+      });
+    return () => {
+      active = false;
+    };
+  }, [k?.id]);
   const eligible = data.users.filter(
     (u) =>
       u.role !== "client" &&
@@ -357,20 +514,31 @@ export function TaskForm({
     );
   return (
     <form
+      className="task-sheet"
       onSubmit={(e) => {
-        const f = fields(e);
+        const { category, ...f } = fields(e);
         save("tasks", {
           ...k,
           ...f,
           ...task,
           client: +f.client,
-          status: +f.status,
+          status,
+          plan:
+            dirty || category !== (k?.category ?? "ongoing")
+              ? {
+                  category,
+                  revision: k?.planRevision ?? 0,
+                  checks: dirty ? checks : undefined,
+                }
+              : undefined,
         });
       }}
     >
-      <h2>
+      <div className="row task-path">
+        <span style={{ background: colors[status] }} />
+        {project?.name} /{" "}
         {k?.id
-          ? edit(t)
+          ? "#" + k.id
           : t(
               "Nowe zadanie",
               "New task",
@@ -378,124 +546,209 @@ export function TaskForm({
               "Neue Aufgabe",
               "Sarcină nouă",
             )}
-      </h2>
-      {k?.id && <TimePanel id={k.id} />}
-      {!k?.id && (
-        <label>
-          {t("Szablon", "Template", "Plantilla", "Vorlage", "Șablon")}
-          <select
-            defaultValue=""
-            onChange={(e) => {
-              const d = data.pages.find((d) => d.id === +e.target.value);
-              set({ title: d?.title || "", body: d?.body || "" });
-            }}
-          >
-            <option value="">—</option>
-            {data.pages
-              .filter((d) => d.kind === "template")
-              .map((d) => (
-                <option value={d.id} key={d.id}>
-                  {d.title}
-                </option>
-              ))}
-          </select>
-        </label>
-      )}
-      <label>
-        {title(t)}
-        <input
-          required
-          maxLength={240}
-          value={task.title}
-          onChange={(e) => set({ ...task, title: e.target.value })}
-        />
-      </label>
-      <div className="pair">
-        <label>
-          {customer(t)}
-          <select
-            required
-            name="client"
-            value={selectedClient}
-            onChange={(e) => selectClient(+e.target.value)}
-          >
-            {data.clients.map((c) => (
-              <option key={c.id} value={c.id}>
-                {c.name}
-              </option>
-            ))}
-          </select>
-        </label>
-        <label>
-          {t(
-            "Przypisano do",
-            "Assigned to",
-            "Responsable",
-            "Zuständig",
-            "Responsabil",
+      </div>
+      <div className="task-layout">
+        <div className="task-title">
+          {!k?.id && (
+            <label>
+              {t("Szablon", "Template", "Plantilla", "Vorlage", "Șablon")}
+              <select
+                defaultValue=""
+                onChange={(e) => {
+                  const d = data.pages.find((d) => d.id === +e.target.value);
+                  set({ title: d?.title || "", body: d?.body || "" });
+                }}
+              >
+                <option value="">—</option>
+                {data.pages
+                  .filter((d) => d.kind === "template")
+                  .map((d) => (
+                    <option value={d.id} key={d.id}>
+                      {d.title}
+                    </option>
+                  ))}
+              </select>
+            </label>
           )}
-          <select
-            name="owner"
-            value={
-              eligible.some((u) => u.email === assignee) ||
-              assignee === original
-                ? assignee
-                : user.email
-            }
-            onChange={(e) => assign(e.target.value)}
-          >
-            {historical && (
-              <option value={original || ""} disabled={original !== assignee}>
-                {original}
-              </option>
+          {k?.id ? (
+            <textarea
+              rows={1}
+              aria-label={title(t)}
+              required
+              maxLength={240}
+              value={task.title}
+              onChange={(e) =>
+                set({ ...task, title: e.target.value.replace(/[\r\n]+/g, " ") })
+              }
+            />
+          ) : (
+            <input
+              aria-label={title(t)}
+              placeholder={title(t)}
+              required
+              maxLength={240}
+              value={task.title}
+              onChange={(e) => set({ ...task, title: e.target.value })}
+            />
+          )}
+        </div>
+        <div className="task-sidebar">
+          {k?.id && <TimePanel id={k.id} />}
+          <div className="task-fields">
+            <label>
+              {t(
+                "Kategoria",
+                "Category",
+                "Categoría",
+                "Kategorie",
+                "Categorie",
+              )}
+              <select name="category" defaultValue={k?.category ?? "ongoing"}>
+                {Object.entries(taskCategories(t)).map(([value, label]) => (
+                  <option key={value} value={value}>
+                    {label}
+                  </option>
+                ))}
+              </select>
+            </label>
+            <div className="pair">
+              <label>
+                {customer(t)}
+                <select
+                  required
+                  name="client"
+                  value={selectedClient}
+                  onChange={(e) => {
+                    const id = +e.target.value;
+                    selectClient(id);
+                    assign(
+                      (k?.client === id && k.owner) ||
+                        data.clients.find((c) => c.id === id)?.manager ||
+                        user.email,
+                    );
+                  }}
+                >
+                  {data.clients.map((c) => (
+                    <option key={c.id} value={c.id}>
+                      {c.name}
+                    </option>
+                  ))}
+                </select>
+              </label>
+              <label>
+                {t(
+                  "Przypisano do",
+                  "Assigned to",
+                  "Responsable",
+                  "Zuständig",
+                  "Responsabil",
+                )}
+                <select
+                  name="owner"
+                  value={
+                    eligible.some((u) => u.email === assignee) ||
+                    assignee === original
+                      ? assignee
+                      : user.email
+                  }
+                  onChange={(e) => assign(e.target.value)}
+                >
+                  {historical && (
+                    <option
+                      value={original || ""}
+                      disabled={original !== assignee}
+                    >
+                      {original}
+                    </option>
+                  )}
+                  {eligible.map((u) => (
+                    <option value={u.email} key={u.email}>
+                      {u.name}
+                    </option>
+                  ))}
+                </select>
+              </label>
+            </div>
+            <div className="pair">
+              <label>
+                Status
+                <select
+                  name="status"
+                  value={status}
+                  onChange={(e) => setStatus(+e.target.value)}
+                >
+                  {taskOrder.map((i) => (
+                    <option value={i} key={i}>
+                      {statusLabels(t)[i]}
+                    </option>
+                  ))}
+                </select>
+              </label>
+              <label>
+                {t("Termin", "Due date", "Fecha límite", "Frist", "Termen")}
+                <input
+                  required
+                  name="due"
+                  type="date"
+                  defaultValue={k?.due || iso()}
+                />
+              </label>
+            </div>
+          </div>
+        </div>
+        <div className="task-body">
+          <div className="split">
+            <strong>{body(t)}</strong>
+            <button
+              type="button"
+              className="link"
+              disabled={!task.body}
+              onClick={() => show(!preview)}
+            >
+              {preview
+                ? edit(t)
+                : t(
+                    "Podgląd",
+                    "Preview",
+                    "Vista previa",
+                    "Vorschau",
+                    "Previzualizare",
+                  )}
+            </button>
+          </div>
+          {preview ? (
+            <Article text={task.body} />
+          ) : (
+            <textarea
+              aria-label={body(t)}
+              rows={6}
+              maxLength={50000}
+              value={task.body}
+              onChange={(e) => set({ ...task, body: e.target.value })}
+            />
+          )}
+          <small>
+            {t(
+              "Zadanie i opis są widoczne dla klienta.",
+              "The client can see this task and description.",
+              "El cliente ve la tarea y su descripción.",
+              "Der Kunde sieht Aufgabe und Beschreibung.",
+              "Clientul vede sarcina și descrierea.",
             )}
-            {eligible.map((u) => (
-              <option value={u.email} key={u.email}>
-                {u.name}
-              </option>
-            ))}
-          </select>
-        </label>
+          </small>
+          {error && <p className="error">{error}</p>}
+          {checks && (
+            <Checklist
+              t={t}
+              checks={checks}
+              change={(items) => {
+                mark(true);
+                setChecks(items);
+              }}
+            />
+          )}
+        </div>
       </div>
-      <div className="pair">
-        <label>
-          Status
-          <select name="status" defaultValue={k?.status || 0}>
-            {taskOrder.map((i) => (
-              <option value={i} key={i}>
-                {statusLabels(t)[i]}
-              </option>
-            ))}
-          </select>
-        </label>
-        <label>
-          {t("Termin", "Due date", "Fecha límite", "Frist", "Termen")}
-          <input
-            required
-            name="due"
-            type="date"
-            defaultValue={k?.due || iso()}
-          />
-        </label>
-      </div>
-      <label>
-        {body(t)}
-        <textarea
-          rows={4}
-          maxLength={50000}
-          value={task.body}
-          onChange={(e) => set({ ...task, body: e.target.value })}
-        />
-      </label>
-      <small>
-        {t(
-          "Zadanie i opis są widoczne dla klienta.",
-          "The client can see this task and description.",
-          "El cliente ve la tarea y su descripción.",
-          "Der Kunde sieht Aufgabe und Beschreibung.",
-          "Clientul vede sarcina și descrierea.",
-        )}
-      </small>
       <Submit
         {...{ t, busy }}
         remove={

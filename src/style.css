@@ -251,8 +251,16 @@ aside {
   display: flex;
   flex-direction: column;
   z-index: 5;
+}
+.sidebar-links {
+  display: flex;
+  flex-direction: column;
+  flex: 1;
   overflow: auto;
   scrollbar-width: thin;
+}
+.sidebar-links nav {
+  flex: none;
 }
 aside > .split {
   margin: 0 6px 15px;
@@ -289,17 +297,55 @@ aside .brand svg {
   border-bottom: 1px solid var(--border);
   background: white;
 }
+.company-picker {
+  position: relative;
+}
 .navbar .company-switch {
+  width: 100%;
   height: 39px;
   min-width: 176px;
   justify-content: flex-start;
   padding: 0 12px;
 }
-.company-switch > svg:first-child {
+.navbar > .company-switch {
+  width: auto;
+}
+.company-switch > svg:first-child,
+.company-options svg.lucide {
   color: var(--blue);
 }
-.company-switch > svg:last-of-type:not(:first-child) {
+.company-switch > svg:last-child,
+.company-options .lucide-check {
   margin-left: auto;
+}
+.company-options {
+  position: absolute;
+  top: calc(100% + 7px);
+  left: 0;
+  min-width: max(100%, 202px);
+  padding: 5px;
+  border: 1px solid var(--border);
+  border-radius: 13px;
+  background: white;
+  box-shadow: 0 8px 26px #1215271a;
+}
+.company-options [role="option"] {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  padding: 11px 9px;
+  border-radius: 8px;
+  white-space: nowrap;
+  font-size: 13px;
+  font-weight: 500;
+  cursor: pointer;
+}
+.company-options [aria-selected="true"] {
+  color: var(--blue);
+  font-weight: 600;
+}
+.company-options .highlight {
+  background: var(--light);
 }
 .navbar .search {
   width: clamp(195px, 25vw, 400px);
@@ -378,11 +424,6 @@ nav em {
 .firm-dot[data-company="Baltic Digital"] {
   background: #19b99c;
 }
-.ticket .firm-dot {
-  margin-left: auto;
-  width: 8px !important;
-  height: 8px !important;
-}
 .assign {
   border: 1px solid var(--border);
   border-radius: 12px;
@@ -402,6 +443,58 @@ nav em {
 .foot {
   margin-top: auto;
   padding-top: 34px;
+}
+.version-button {
+  background: white;
+  border-top: 1px solid var(--border);
+  margin-top: 10px;
+  padding: 14px 12px 6px;
+  font-size: 12px;
+  gap: 5px;
+  color: var(--muted);
+}
+.version-button:hover {
+  color: var(--blue);
+}
+.version-button svg:first-child {
+  margin-right: 7px;
+}
+.version-button svg:last-child {
+  margin-left: auto;
+  width: 15px;
+}
+.version-button i {
+  background: #e93545;
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  margin-left: 3px;
+  flex: none;
+}
+.changelog section {
+  border-top: 1px solid var(--border);
+  margin-top: 20px;
+  padding-top: 18px;
+}
+.changelog h3 {
+  font-size: 14px;
+  color: var(--blue);
+}
+.changelog time {
+  color: var(--muted);
+  font-size: 12px;
+}
+.changelog ul {
+  margin: 15px 0 0;
+  padding-left: 18px;
+  color: #4d5264;
+  line-height: 1.55;
+}
+.changelog li + li {
+  margin-top: 10px;
+}
+.changelog li::marker {
+  color: var(--blue);
 }
 .user {
   padding: 5px 8px;
@@ -794,6 +887,11 @@ header small {
 .tr > .row {
   display: flex;
 }
+.client-company {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
 .tr small,
 .taskRow small {
   font-size: 11.5px;
@@ -1021,6 +1119,76 @@ details label {
 .details {
   overflow-wrap: anywhere;
 }
+.client-tasks > .split:first-child {
+  margin-bottom: 16px;
+}
+.client-tasks h2,
+.client-tasks .link {
+  margin: 0;
+}
+.task-summaries {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 200px), 1fr));
+  gap: 10px;
+  margin-bottom: 5px;
+}
+.task-summary {
+  display: flex;
+  flex-direction: column;
+  background: #f6f7fa;
+  border: 1px solid transparent;
+  border-radius: 13px;
+}
+.task-summary:has(button:hover),
+.task-summary:has([aria-pressed="true"]) {
+  border-color: #c5cbff;
+  background: var(--light);
+}
+.task-summary button {
+  flex: 1;
+  flex-direction: column;
+  align-items: stretch;
+  justify-content: flex-start;
+  text-align: left;
+  padding: 14px;
+  gap: 9px;
+  border-radius: inherit;
+}
+.task-summary button[aria-pressed="true"] strong {
+  color: var(--blue);
+}
+.task-summary .split {
+  font-size: 12px;
+  color: #565e71;
+}
+.task-summary .split b {
+  color: var(--ink);
+}
+.task-meter,
+.task-meter span {
+  display: block;
+  height: 6px;
+  background: #e2e5ef;
+  border-radius: 4px;
+}
+.task-meter span {
+  background: var(--blue);
+}
+.task-summary > small,
+.task-summary select {
+  margin: 0 14px 12px;
+  width: auto;
+  padding: 5px 0;
+  font-size: 12px;
+  color: #565e71;
+}
+.task-summary select {
+  padding-inline: 6px;
+  border-radius: 7px;
+}
+.client-tasks .taskRow small {
+  white-space: normal;
+}
 .thread {
   grid-column: 1/-1;
 }
@@ -1128,7 +1296,7 @@ details label {
 .board {
   display: grid;
   grid-auto-flow: column;
-  grid-auto-columns: minmax(224px, 1fr);
+  grid-auto-columns: minmax(clamp(306px, 23vw, 370px), 1fr);
   gap: 12px;
   overflow-x: auto;
   align-items: start;
@@ -1234,7 +1402,7 @@ details label {
 .single .column-tasks {
   max-height: none;
   overflow: visible;
-  grid-template-columns: repeat(auto-fill, minmax(min(100%, 235px), 1fr));
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 306px), 1fr));
 }
 .ticket {
   cursor: grab;
@@ -1259,18 +1427,74 @@ details label {
 .ticket .logo svg {
   width: 14px;
 }
-.ticket .split small {
-  font-size: 11px;
+.ticket-meta {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  gap: 8px;
+  align-items: center;
+  white-space: nowrap;
+  color: var(--muted);
+  font-size: 11.5px;
 }
-.ticket .split small:first-child {
-  flex-shrink: 0;
+.ticket-meta time,
+.ticket-meta .ticket-time {
+  display: flex;
+  align-items: center;
+  gap: 5px;
 }
-.ticket .split small:last-child {
-  text-align: right;
+.ticket-owner {
+  text-align: center;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.firm-logo,
+.firm-mark {
+  display: inline-flex;
+  align-items: center;
+  flex: none;
+}
+.firm-logo {
+  margin-left: auto;
+  height: 21px;
+}
+.firm-logo .brand {
+  color: var(--ink);
+  font-size: 10px;
+  gap: 3px;
+}
+.firm-logo .brand svg {
+  width: 14px;
+}
+.firm-logo img {
+  width: 72px;
+}
+.firm-logo[data-company="Baltic Digital"] img {
+  width: 86px;
+  margin-right: -6px;
+}
+/* Display the left symbol of each supplied wordmark beside its name. */
+.firm-mark {
+  width: 17px;
+  height: 18px;
+  overflow: hidden;
+}
+.firm-mark .brand span {
+  display: none;
+}
+.firm-mark .brand svg {
+  width: 17px;
+}
+.firm-mark img {
+  width: 59px;
+  max-width: none;
+}
+.firm-mark[data-company="Baltic Digital"] img {
+  width: 66px;
+  margin-left: -5px;
 }
 @media (max-width: 600px) {
   .board {
-    grid-auto-columns: min(83%, 290px);
+    grid-auto-columns: min(92%, 345px);
   }
   .column-tasks {
     max-height: clamp(245px, calc(100dvh - 440px), 640px);
@@ -1351,6 +1575,14 @@ details label {
   }
   .compact aside button {
     justify-content: center;
+  }
+  .compact .version-button {
+    padding-inline: 0;
+    font-size: 11px;
+    gap: 0;
+  }
+  .compact .version-button svg {
+    display: none;
   }
   .compact aside > .split {
     justify-content: center;
@@ -1582,10 +1814,18 @@ details label {
     display: none;
   }
   .tr {
-    grid-template-columns: minmax(0, 1.5fr) 0.81fr 0.73fr 12px;
+    grid-template-columns: minmax(0, 1.5fr) 36px 0.81fr 0.73fr 12px;
   }
   .tr > :nth-child(2) {
-    display: none;
+    text-align: center;
+    justify-content: center;
+  }
+  .client-company > span:last-child {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    clip-path: inset(50%);
+    overflow: hidden;
   }
   .tr > .row {
     gap: 6px;
@@ -1673,15 +1913,18 @@ h1 {
     gap: 9px;
     padding-inline: 13px;
   }
-  .navbar .company-switch {
-    font-size: 12px;
+  .company-picker,
+  .navbar > .company-switch {
     min-width: 0;
-    flex-shrink: 1;
-    gap: 5px;
     max-width: 54%;
+  }
+  .navbar .company-switch {
+    min-width: 0;
+    font-size: 12px;
+    gap: 5px;
     padding: 0 8px;
   }
-  .company-switch span {
+  .company-switch .company-name {
     overflow: hidden;
     text-overflow: ellipsis;
   }

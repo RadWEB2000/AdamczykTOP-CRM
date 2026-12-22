@@ -1,11 +1,14 @@
+import { CompanyTabs, type CompanyTabsProps } from "./CompanySwitch";
+import { CompanyLogo } from "./Brand";
+import { contentStages, linkStages } from "./seoStages";
+import { monthName } from "./planning";
+import { CopyText } from "./CopyText";
 import { useEffect, useState } from "react";
 import {
   ArrowLeft,
   ArrowRight,
   ArrowUpRight,
   ChevronRight,
-  Copy,
-  Check,
   FilePenLine,
   Link2,
   Plus,
@@ -21,24 +24,38 @@ import {
   type Client,
   type Lang,
 } from "./model";
-import {
-  ContentForm,
-  Shortcuts,
-  statusNames,
-  useRequest,
-  type Content,
-} from "./projects";
+import { ContentForm, Shortcuts, useRequest, type Content } from "./projects";
 import { Dialog } from "./Dialog";
 import { Submit } from "./forms";
 
-type Props = {
+type Props = CompanyTabsProps & {
   t: T;
   lang: Lang;
   projects: Client[];
-  company: string;
   navigate: (s: string) => void;
 };
-type Backlink = {
+type Placement = {
+  period?: string;
+  portal?: string;
+  platform?: string;
+  budget?: number | null;
+  cost?: number | null;
+  remaining?: number | null;
+};
+const money = (value: number | null | undefined, lang: Lang) =>
+  value == null
+    ? "—"
+    : new Intl.NumberFormat(lang, {
+        style: "currency",
+        currency: "PLN",
+      }).format(value / 100);
+const cents = (value: string) =>
+  value === "" ? null : Math.round(Number(value) * 100);
+const remainingName = (t: T) =>
+  t("Reszta", "Remaining", "Restante", "Rest", "Rest");
+type Backlink = Placement & {
+  document?: string;
+  linking?: string;
   id: number;
   revision: number;
   source: string;
@@ -49,7 +66,8 @@ type Backlink = {
   deadline: string | null;
   status: number;
 };
-type Row = {
+type Row = Placement & {
+  kind?: string;
   id: number;
   client: number;
   status: number;
@@ -61,14 +79,12 @@ type Row = {
   anchor?: string;
   rel?: string;
 };
-type Listing = { rows: Row[]; counts: Record<number, number> };
+type Listing = {
+  remaining?: number;
+  rows: Row[];
+  counts: Record<number, number>;
+};
 type Editor = { client: Client; record?: Content | Backlink };
-const linkStages = (t: T) => [
-  t("Planowane", "Planned", "Planificados", "Geplant", "Planificate"),
-  t("W realizacji", "In progress", "En curso", "In Arbeit", "În lucru"),
-  t("Opublikowane", "Published", "Publicados", "Veröffentlicht", "Publicate"),
-  t("Utracone", "Lost", "Perdidos", "Verloren", "Pierdute"),
-];
 const clientLabel = (t: T) =>
   t("Klient", "Client", "Cliente", "Kunde", "Client");
 const linksLabel = (t: T) =>
@@ -91,6 +107,7 @@ const dateLabel = (t: T) =>
   );
 
 function BacklinkForm({
+  lang,
   t,
   value,
   domain,
@@ -100,18 +117,30 @@ function BacklinkForm({
 }: {
   t: T;
   value?: Backlink;
+  lang: Lang;
   domain: string;
   busy: boolean;
   remove?: () => void;
   save: (data: unknown) => void;
 }) {
+  const [budget, setBudget] = useState(
+    value?.budget == null ? "" : String(value.budget / 100),
+  );
+  const [cost, setCost] = useState(
+    value?.cost == null ? "" : String(value.cost / 100),
+  );
+  const [source, setSource] = useState(value?.source || "");
+  const [stage, setStage] = useState(value?.status || 0);
   return (
     <form
+      className="sheet-edit"
       onSubmit={(e) => {
         e.preventDefault();
         const f = Object.fromEntries(new FormData(e.currentTarget));
         save({
           ...f,
+          budget: cents(budget),
+          cost: cents(cost),
           status: Number(f.status),
           deadline: f.deadline || null,
           revision: value?.revision,
@@ -119,6 +148,31 @@ function BacklinkForm({
       }}
     >
       <h2>{linksLabel(t)}</h2>
+      <div className="pair">
+        <label>
+          Portal
+          <input
+            required={!source.trim()}
+            name="portal"
+            maxLength={300}
+            defaultValue={value?.portal || ""}
+          />
+        </label>
+        <label>
+          {t("Platforma", "Platform", "Plataforma", "Plattform", "Platformă")}
+          <input
+            name="platform"
+            list="platforms"
+            maxLength={200}
+            defaultValue={value?.platform || ""}
+          />
+        </label>
+        <datalist id="platforms">
+          {["WhitePress", "LinkHouse", "3Mindset", "Partner"].map((p) => (
+            <option key={p}>{p}</option>
+          ))}
+        </datalist>
+      </div>
       <label>
         {t(
           "URL publikacji zewnętrznej",
@@ -128,12 +182,13 @@ function BacklinkForm({
           "URL publicație externă",
         )}
         <input
-          required
+          required={[2, 3].includes(stage)}
           name="source"
           type="url"
           pattern="https?://.+"
           placeholder="https://example.com/…"
-          defaultValue={value?.source}
+          value={source}
+          onChange={(e) => setSource(e.target.value)}
         />
       </label>
       <label>
@@ -162,10 +217,14 @@ function BacklinkForm({
       <div className="pair">
         <label>
           Status
-          <select name="status" defaultValue={value?.status}>
-            {linkStages(t).map((s, i) => (
-              <option key={i} value={i}>
-                {s}
+          <select
+            name="status"
+            value={stage}
+            onChange={(e) => setStage(+e.target.value)}
+          >
+            {linkStages(t).map(({ id, name }) => (
+              <option key={id} value={id}>
+                {name}
               </option>
             ))}
           </select>
@@ -178,6 +237,68 @@ function BacklinkForm({
             defaultValue={value?.deadline || ""}
           />
         </label>
+      </div>
+      <div className="pair">
+        <label>
+          {monthName(t)}
+          <input
+            name="period"
+            type="month"
+            defaultValue={value?.period || ""}
+          />
+        </label>
+        <label>
+          {t("Tekst", "Text", "Texto", "Text", "Text")} · URL
+          <input
+            name="document"
+            type="url"
+            pattern="https?://.+"
+            defaultValue={value?.document || ""}
+          />
+        </label>
+      </div>
+      <label>
+        {t("Linkowania", "Links", "Enlaces", "Verlinkungen", "Linkuri")}
+        <textarea
+          name="linking"
+          maxLength={10000}
+          defaultValue={value?.linking || ""}
+        />
+      </label>
+      <div className="pair">
+        <label>
+          {t("Budżet", "Budget", "Presupuesto", "Budget", "Buget")} (PLN)
+          <input
+            type="number"
+            step="0.01"
+            min="0"
+            max="999999999.99"
+            name="budget"
+            value={budget}
+            onChange={(e) => setBudget(e.target.value)}
+          />
+        </label>
+        <label>
+          {t("Koszt", "Cost", "Coste", "Kosten", "Cost")} (PLN)
+          <input
+            type="number"
+            step="0.01"
+            min="0"
+            max="999999999.99"
+            name="cost"
+            value={cost}
+            onChange={(e) => setCost(e.target.value)}
+          />
+        </label>
+      </div>
+      <div className="remainder split">
+        {remainingName(t)}
+        <strong>
+          {money(
+            budget === "" ? null : cents(budget)! - (cents(cost) ?? 0),
+            lang,
+          )}
+        </strong>
       </div>
       <label>
         {t(
@@ -212,6 +333,12 @@ function Clients({
   change: (id: number) => void;
   all?: boolean;
 }) {
+  const groups = new Map<string, Client[]>();
+  for (const project of projects) {
+    const group = groups.get(project.company) ?? [];
+    group.push(project);
+    groups.set(project.company, group);
+  }
   return (
     <select
       className="seo-client"
@@ -230,23 +357,31 @@ function Clients({
           )}
         </option>
       )}
-      {projects.map((c) => (
-        <option key={c.id} value={c.id}>
-          {c.name} · {c.domain}
-        </option>
+      {Array.from(groups, ([name, clients]) => (
+        <optgroup key={name} label={name}>
+          {clients.map((c) => (
+            <option key={c.id} value={c.id}>
+              {c.name} · {c.domain}
+            </option>
+          ))}
+        </optgroup>
       ))}
     </select>
   );
 }
 
 export function SeoList({
+  scoped,
   kind,
   t,
   lang,
   projects,
   company,
+  companies,
+  switchCompany,
+  allCompanies,
   navigate,
-}: Props & { kind: "content" | "backlinks" }) {
+}: Props & { kind: "content" | "backlinks"; scoped?: Client }) {
   const links = kind === "backlinks",
     Icon = links ? Link2 : FilePenLine;
   const title = links
@@ -267,8 +402,9 @@ export function SeoList({
         "Inhalt hinzufügen",
         "Adaugă conținut",
       );
-  const stages = links ? linkStages(t) : statusNames(t);
-  const [selected, select] = useState(0),
+  const stages = links ? linkStages(t) : contentStages(t);
+  const [period, setPeriod] = useState("");
+  const [selected, select] = useState(scoped?.id || 0),
     [filter, setFilter] = useState(-1),
     [q, search] = useState(""),
     [page, turn] = useState(1);
@@ -285,6 +421,7 @@ export function SeoList({
     load(true);
     const params = new URLSearchParams({
       q,
+      period,
       company,
       page: String(page),
       status: String(filter),
@@ -310,7 +447,7 @@ export function SeoList({
       active = false;
       clearTimeout(timer);
     };
-  }, [kind, company, selected, filter, q, page, version]);
+  }, [kind, company, selected, filter, q, period, page, version]);
   function close() {
     edit(undefined);
     fail("");
@@ -333,6 +470,7 @@ export function SeoList({
         setFilter(-1);
         turn(1);
         search("");
+        setPeriod("");
         if (selected) select(client.id);
       }
       close();
@@ -348,13 +486,13 @@ export function SeoList({
   return (
     <>
       <header>
-        <h1>{title}</h1>
+        {scoped ? <h2>{title}</h2> : <h1>{title}</h1>}
         <button
           className="btn primary"
           disabled={!projects.length}
           onClick={() => {
             fail("");
-            edit({ client: clients.get(selected) || projects[0] });
+            edit({ client: scoped || clients.get(selected) || projects[0] });
           }}
         >
           <Plus size={18} />
@@ -362,15 +500,22 @@ export function SeoList({
         </button>
       </header>
       <section className="card records seo-list">
-        <div className="seo-filters">
-          <Clients
-            {...{ t, projects, selected }}
-            change={(id) => {
-              select(id);
-              turn(1);
-            }}
-            all
+        {!scoped && (
+          <CompanyTabs
+            {...{ companies, company, switchCompany, allCompanies }}
           />
+        )}
+        <div className="seo-filters">
+          {!scoped && (
+            <Clients
+              {...{ t, projects, selected }}
+              change={(id) => {
+                select(id);
+                turn(1);
+              }}
+              all
+            />
+          )}
           <label>
             <Search size={16} />
             <input
@@ -401,30 +546,44 @@ export function SeoList({
               }}
             />
           </label>
+          <input
+            type="month"
+            aria-label={monthName(t)}
+            title={monthName(t)}
+            value={period}
+            onChange={(e) => {
+              setPeriod(e.target.value);
+              turn(1);
+            }}
+          />
+          {links && (
+            <div className="remainder row">
+              {remainingName(t)} <strong>{money(data.remaining, lang)}</strong>
+            </div>
+          )}
         </div>
         <div className="seo-stages">
-          {[t("Wszystkie", "All", "Todos", "Alle", "Toate"), ...stages].map(
-            (s, i) => (
-              <button
-                key={i}
-                aria-pressed={filter === i - 1}
-                onClick={() => {
-                  setFilter(i - 1);
-                  turn(1);
-                }}
-              >
-                {!!i && (
-                  <i
-                    className={
-                      "stage-dot s" + (links ? [0, 1, 4, 5][i - 1] : i - 1)
-                    }
-                  />
-                )}
-                {s}
-                <em>{i === 0 ? total : data.counts[i - 1] || 0}</em>
-              </button>
-            ),
-          )}
+          {[
+            {
+              id: -1,
+              name: t("Wszystkie", "All", "Todos", "Alle", "Toate"),
+              color: 0,
+            },
+            ...stages,
+          ].map(({ id, name, color }) => (
+            <button
+              key={id}
+              aria-pressed={filter === id}
+              onClick={() => {
+                setFilter(id);
+                turn(1);
+              }}
+            >
+              {id !== -1 && <i className={"stage-dot s" + color} />}
+              {name}
+              <em>{id === -1 ? total : data.counts[id] || 0}</em>
+            </button>
+          ))}
         </div>
         {!editing && error && <p className="error">{error}</p>}
         {data.rows.length > 0 ? (
@@ -453,6 +612,7 @@ export function SeoList({
             </div>
             {data.rows.map((r) => {
               const c = clients.get(r.client);
+              const stage = stages.find((s) => s.id === r.status);
               if (!c) return null;
               const openRecord = () =>
                 run(async () => {
@@ -468,14 +628,27 @@ export function SeoList({
                     className="seo-title"
                     onClick={openRecord}
                   >
-                    <strong>{links ? r.source : r.title}</strong>
+                    <strong>{links ? r.source || r.portal : r.title}</strong>
                     <small>
                       {links
-                        ? [r.rel, r.anchor, r.target]
+                        ? [
+                            r.platform,
+                            r.source && r.portal,
+                            r.rel,
+                            r.anchor,
+                            r.target,
+                          ]
                             .filter(Boolean)
                             .join(" · ")
-                        : r.keyword || r.target}
+                        : [r.kind, r.keyword || r.target]
+                            .filter(Boolean)
+                            .join(" · ")}
                     </small>
+                    {links && (
+                      <small>
+                        {remainingName(t)} · {money(r.remaining, lang)}
+                      </small>
+                    )}
                   </button>
                   <button
                     className="seo-account"
@@ -484,23 +657,26 @@ export function SeoList({
                     }
                   >
                     {c.name}
-                    <small>{c.company}</small>
+                    <small>
+                      <CompanyLogo company={c.company} compact />
+                      {c.company}
+                    </small>
                   </button>
                   <small>
+                    {r.period && (
+                      <strong>
+                        {r.period}
+                        <br />
+                      </strong>
+                    )}
                     {r.deadline
                       ? dayLabel(r.deadline, lang) +
                         " " +
                         r.deadline.slice(0, 4)
                       : "—"}
                   </small>
-                  <b
-                    className={
-                      "stage s" + (links ? [0, 1, 4, 5][r.status] : r.status)
-                    }
-                  >
-                    {stages[r.status]}
-                  </b>
-                  {links ? (
+                  <b className={"stage s" + stage?.color}>{stage?.name}</b>
+                  {links && r.source ? (
                     <a
                       className="circle"
                       aria-label={r.source}
@@ -512,7 +688,7 @@ export function SeoList({
                     </a>
                   ) : (
                     <button
-                      aria-label={r.title}
+                      aria-label={r.title || r.portal}
                       className="circle"
                       disabled={busy}
                       onClick={openRecord}
@@ -608,7 +784,7 @@ export function SeoList({
       </section>
       {editing && (
         <Dialog close={close}>
-          {editing.record ? (
+          {editing.record || scoped ? (
             <small>
               {editing.client.name} · {editing.client.domain}
             </small>
@@ -624,6 +800,7 @@ export function SeoList({
           )}
           {links ? (
             <BacklinkForm
+              lang={lang}
               {...controls}
               value={editing.record as Backlink | undefined}
               domain={editing.client.domain}
@@ -648,39 +825,6 @@ export function SeoList({
   );
 }
 
-function CopyText({ text, t }: { text: string; t: T }) {
-  const [state, set] = useState(0);
-  useEffect(() => {
-    set(0);
-  }, [text]);
-  return (
-    <button
-      className="btn"
-      disabled={!text}
-      onClick={async () => {
-        try {
-          await navigator.clipboard.writeText(text);
-          set(1);
-        } catch {
-          set(2);
-        }
-      }}
-    >
-      {state === 1 ? <Check size={16} /> : <Copy size={16} />}
-      {state === 1
-        ? t("Skopiowano", "Copied", "Copiado", "Kopiert", "Copiat")
-        : state === 2
-          ? t(
-              "Zaznacz i skopiuj ręcznie",
-              "Copy manually",
-              "Copia manualmente",
-              "Manuell kopieren",
-              "Copiază manual",
-            )
-          : t("Kopiuj", "Copy", "Copiar", "Kopieren", "Copiază")}
-    </button>
-  );
-}
 function Snippet({ client, t }: { client: Client; t: T }) {
   const [title, setTitle] = useState(""),
     [description, setDescription] = useState(""),

@@ -245,14 +245,21 @@ export function ActiveTimer({
   );
 }
 
-export function TaskTimer({
-  id,
-  expanded = false,
-}: {
-  id: number;
-  expanded?: boolean;
-}) {
-  const { running, active, totals, mutate, busy, t } = useTracker();
+export function TaskTime({ id }: { id: number }) {
+  const { active, totals, running, t } = useTracker();
+  return (
+    <small
+      className={"ticket-time" + (running?.task === id ? " timing" : "")}
+      title={timeText(t)}
+    >
+      <Clock3 size={14} role="img" aria-label={timeText(t)} />
+      <Duration base={totals[id]} live={active.get(id)} />
+    </small>
+  );
+}
+
+function TaskTimer({ id }: { id: number }) {
+  const { running, mutate, busy, t } = useTracker();
   const on = running?.task === id;
   const label = on ? stopText(t) : startText(t);
   const title =
@@ -281,7 +288,7 @@ export function TaskTimer({
       ) : (
         <Play size={12} fill="currentColor" />
       )}
-      {expanded ? label : <Duration base={totals[id]} live={active.get(id)} />}
+      {label}
     </button>
   );
 }
@@ -363,7 +370,7 @@ export function TimePanel({ id }: { id: number }) {
         <Duration base={totals[id]} live={active.get(id)} />
       </div>
       <div className="time-actions">
-        <TaskTimer id={id} expanded />
+        <TaskTimer id={id} />
         <button
           type="button"
           onClick={() => {

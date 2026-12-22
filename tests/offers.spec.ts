@@ -1,4 +1,5 @@
 import { test, expect } from "@playwright/test";
+import { selectCompany } from "./company";
 
 test("proposal totals, PDF layout, saved records, filters and revisions", async ({
   page,
@@ -26,9 +27,11 @@ test("proposal totals, PDF layout, saved records, filters and revisions", async 
     await expect(sheet).toContainText("nordichome.pl");
     await form.locator("[name=title]").fill(label);
     page.once("dialog", (dialog) => dialog.dismiss());
-    await page.locator(".company-switch select").selectOption("3mindset");
+    await selectCompany(page, "3mindset");
     await expect(form.locator("[name=title]")).toHaveValue(label);
-    await expect(page.locator(".company-switch select")).toHaveValue("");
+    await expect(page.locator(".company-switch")).toHaveAccessibleName(
+      "Firma · Wszystkie firmy",
+    );
     await price.first().fill("1299,99");
     await price.last().fill("750.50");
     await form.locator("[name=quantity]").last().fill("3");
@@ -83,7 +86,7 @@ test("proposal totals, PDF layout, saved records, filters and revisions", async 
     await expect(form.locator(".offer-manage")).toHaveCount(0);
     await save.click();
     await expect(form.locator(".offer-manage")).toBeVisible();
-    await page.locator(".company-switch select").selectOption("3mindset");
+    await selectCompany(page, "3mindset");
     await page.getByText("Zapisane", { exact: true }).click();
     await page.locator("dialog input").fill(label);
     await expect(page.locator(".offer-archive")).toHaveText("Brak ofert");

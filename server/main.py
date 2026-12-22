@@ -144,6 +144,8 @@ def set_companies(db, email, selected):
     if not selected or not set(selected).issubset(companies):
         raise HTTPException(422)
     tracking.stop_for_user(db, email, selected)
+    db.execute(clients.update().where(clients.c.manager == email,
+               clients.c.company.not_in(selected)).values(manager=None))
     db.execute(memberships.delete().where(memberships.c.email == email))
     db.execute(memberships.insert(), [dict(email=email, company=c) for c in set(selected)])
 
@@ -176,6 +178,7 @@ def revoke(email:str, user=Depends(administrator)):
         db.execute(memberships.delete().where(memberships.c.email==email))
         db.execute(sessions.delete().where(sessions.c.email==email))
         db.execute(tasks.update().where(tasks.c.owner==email).values(owner=user.email))
+        db.execute(clients.update().where(clients.c.manager==email).values(manager=None))
         db.execute(users.delete().where(users.c.email==email))
 
 def check(db,user,cid):
@@ -204,6 +207,14 @@ class Client(Form):
     lang:Literal["pl","en","es","de","ro"]
     gsc:str=Field("",max_length=300)
     ga:str=Field("",pattern="^[0-9]{0,20}$")
+    manager:Email|None=None
+    cms:str=Field("",max_length=100)
+    technologies:str=Field("",max_length=1000)
+    onboarding:date|None=None
+
+def eligible(db, company, email):
+    person = db.execute(select(users).where(users.c.email == email)).mappings().first()
+    return company in assigned(db, person)
 
 def save(db,table,data,exclude=frozenset()):
     fields=data.model_dump(exclude={"id"} | exclude)
@@ -228,7 +239,19 @@ def client(data:Client,user=Depends(staff)):
             db.execute(daily.delete().where(daily.c.client==data.id))
         if data.id is not None and old.company != data.company:
             tracking.stop_for_client(db, data.id)
-        return save(db,clients,data)
+        if data.id is None:
+            if "manager" not in data.model_fields_set:
+                data.manager = user.email
+        else:
+            for key in ("manager", "cms", "technologies"):
+                if key not in data.model_fields_set:
+                    setattr(data, key, old[key])
+        if data.manager and not eligible(db, data.company, data.manager):
+            raise HTTPException(422)
+        cid = save(db,clients,data,{"onboarding"})
+        if data.onboarding:
+            task_plans.onboard(db, cid, data.manager or user.email, data.onboarding)
+        return cid
 
 @app.post("/api/sync/{cid}")
 def sync(cid:int,user=Depends(administrator)):
@@ -264,7 +287,7 @@ class Task(Form):
     # The first four IDs predate the seven-column workflow.
     status:int=Field(ge=0,le=6)
     due:date
-    owner:Email
+    owner:Email|None=None
     plan:task_plans.Plan|None=None
 
 @app.get("/api/tasks/{item}/plan")
@@ -281,16 +304,10 @@ def task_plan(item:int,user=Depends(staff)):
 def task_batch(data:task_plans.Batch,user=Depends(staff)):
     with engine.begin() as db:
         project = check(db,user,data.client)
-        owner = db.execute(select(users).where(users.c.email == data.owner)).mappings().first()
-        if project.company not in assigned(db,owner):
+        data.owner = data.owner or project.manager or user.email
+        if not eligible(db, project.company, data.owner):
             raise HTTPException(422)
-        keys = []
-        for item in data.items:
-            key = db.execute(tasks.insert().values(client=data.client, title=item.title, body="",
-                owner=data.owner, status=0, due=data.due)).inserted_primary_key[0]
-            task_plans.store(db,key,task_plans.Plan(category=data.category, checks=item.checks))
-            keys.append(key)
-        return keys
+        return task_plans.create_batch(db, data)
 
 @app.post("/api/tasks")
 def task(data:Task,user=Depends(staff)):
@@ -298,8 +315,11 @@ def task(data:Task,user=Depends(staff)):
         if data.id is not None:
             check_task(db,user,data.id)
         project = check(db,user,data.client)
-        owner = db.execute(select(users).where(users.c.email == data.owner)).mappings().first()
-        if project.company not in assigned(db,owner):
+        if data.id is not None and not data.owner:
+            data.owner = db.scalar(select(tasks.c.owner).where(
+                tasks.c.id == data.id, tasks.c.client == data.client))
+        data.owner = data.owner or project.manager or user.email
+        if not eligible(db, project.company, data.owner):
             # Keep historical assignments editable without granting access to the former owner.
             unchanged = data.id is not None and db.scalar(select(tasks.c.id).where(
                 tasks.c.id == data.id, tasks.c.client == data.client, tasks.c.owner == data.owner))
@@ -377,11 +397,14 @@ def workspace(user=Depends(require)):
                 people = [person for person in people if person["companies"]]
         items=rows(work)
         accounts=rows(projects)
+        for account in accounts:
+            for key in ("cms", "technologies"):
+                account[key] = account[key] or ""
         if external:
             for t in items:
                 t.pop("owner")
             for c in accounts:
-                for key in ["company","ga","gsc"]:
+                for key in ["company","ga","gsc","manager"]:
                     c.pop(key)
         return dict(clients=accounts,tasks=items,users=people,companies=allowed,
                     pages=[] if external else rows(select(pages).order_by(pages.c.id)))

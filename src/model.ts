@@ -14,6 +14,9 @@ export type Client = {
   lang: string;
   gsc: string;
   ga: string;
+  manager?: string | null;
+  cms?: string;
+  technologies?: string;
 };
 export type Task = {
   id: number;
@@ -23,6 +26,10 @@ export type Task = {
   status: number;
   due: string;
   owner: string;
+  category: "start" | "cycle" | "ongoing" | "extra";
+  planRevision: number;
+  doneChecks: number;
+  totalChecks: number;
 };
 export type Doc = {
   id: number;
@@ -98,6 +105,23 @@ export const fmt = (n: number, lang: Lang, precision = 0) =>
   });
 export const dayLabel = (date: string, lang: Lang) =>
   asDate(date).toLocaleDateString(lang, { day: "numeric", month: "short" });
+export const monthLabel = (month: string, lang: Lang) =>
+  asDate(month + "-01").toLocaleDateString(lang, {
+    month: "long",
+    year: "numeric",
+  });
+export const taskCategories = (t: T) => ({
+  ongoing: t("Bieżące", "Ongoing", "En curso", "Laufend", "Curente"),
+  start: t("Startowe", "Onboarding", "Iniciales", "Zum Start", "Inițiale"),
+  cycle: t(
+    "Pakiet miesięczny",
+    "Monthly package",
+    "Paquete mensual",
+    "Monatspaket",
+    "Pachet lunar",
+  ),
+  extra: t("Dodatkowe", "Extra", "Adicionales", "Zusätzlich", "Suplimentare"),
+});
 // Status IDs already stored on tasks are independent of their visual order.
 export const taskOrder = [0, 4, 1, 2, 5, 3, 6] as const;
 export const completedStatus = 3;

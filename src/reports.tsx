@@ -13,7 +13,7 @@ import {
   type T,
   type Lang,
   api,
-  asDate,
+  monthLabel,
   iso,
   fmt,
   message,
@@ -36,11 +36,6 @@ type Report = {
   sample?: Sample;
 };
 type Props = { t: T; lang: Lang; client: Client; readOnly: boolean };
-const monthLabel = (month: string, lang: Lang) =>
-  asDate(month + "-01").toLocaleDateString(lang, {
-    month: "long",
-    year: "numeric",
-  });
 const title = (t: T) =>
   t("Raport SEO", "SEO report", "Informe SEO", "SEO-Bericht", "Raport SEO");
 

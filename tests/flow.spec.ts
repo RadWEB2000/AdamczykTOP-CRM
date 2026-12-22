@@ -1,4 +1,5 @@
 import { test, expect } from "@playwright/test";
+import { selectCompany } from "./company";
 
 test("task, template, Kanban and persistence", async ({ page }) => {
   await page.goto("/");
@@ -29,7 +30,7 @@ test("task, template, Kanban and persistence", async ({ page }) => {
 
 test("client portal, language, company and login", async ({ page }) => {
   await page.goto("/");
-  await page.locator(".company-switch select").selectOption("3mindset");
+  await selectCompany(page, "3mindset");
   await expect(page.locator("button.tr")).toHaveCount(4);
   await page.locator("button.tr").first().click();
   await page.locator(".user").click();

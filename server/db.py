@@ -4,7 +4,8 @@ from datetime import date, timedelta
 from math import sin
 from dotenv import load_dotenv
 from sqlalchemy import (create_engine, MetaData, Table, Column as C, Integer as I,
-                        String as S, Date, Float, ForeignKey as FK, Index, select)
+                        String as S, Date, Float, ForeignKey as FK, Index, select, inspect)
+from sqlalchemy.schema import CreateColumn
 
 load_dotenv()
 demo = os.getenv("CRM_DEMO") == "1"
@@ -17,7 +18,8 @@ companies = ["Adamczyk.TOP", "3mindset", "Baltic Digital"]
 clients = Table("clients", meta,
     C("id", I, primary_key=True), C("name", S), C("domain", S, unique=True),
     C("company", S, index=True), C("contact", S), C("email", S), C("lang", S),
-    C("gsc", S, default=""), C("ga", S, default=""))
+    C("gsc", S, default=""), C("ga", S, default=""),
+    C("manager", S), C("cms", S), C("technologies", S))
 users = Table("users", meta, C("email", S, primary_key=True), C("name", S),
     C("role", S), C("client", I, FK("clients.id")), C("subject", S, unique=True))
 memberships = Table("memberships", meta,
@@ -36,9 +38,31 @@ daily = Table("daily", meta, C("client", I, FK("clients.id"), primary_key=True),
     C("day", Date, primary_key=True, index=True), C("clicks", I), C("impressions", I),
     C("position", Float), C("sessions", I), C("events", Float))
 
+def demo_site(i):
+    return dict(manager=admin, cms=["WordPress","Shopify","PrestaShop"][i%3],
+                technologies=["WooCommerce, PHP, GA4", "Liquid, GA4", "PHP, MySQL, GTM"][i%3])
+
 def init():
     meta.create_all(engine)
     with engine.begin() as db:
+        # create_all does not extend existing SQLite or PostgreSQL tables.
+        for name, additions in {
+            "clients": ["manager", "cms", "technologies"],
+            "project_urls": ["optimization"],
+            "content": ["brief"],
+            "backlinks": ["period", "portal", "platform", "document", "linking", "budget", "cost"],
+        }.items():
+            if name not in meta.tables:
+                continue
+            existing = {c["name"] for c in inspect(db).get_columns(name)}
+            for key in additions:
+                if key not in existing:
+                    column = CreateColumn(meta.tables[name].c[key]).compile(dialect=db.dialect)
+                    db.exec_driver_sql(f"ALTER TABLE {name} ADD COLUMN {column}")
+            if demo and name == "clients" and not existing.intersection(additions):
+                for i in range(12):
+                    db.execute(clients.update().where(clients.c.id == i+1,
+                               clients.c.email == f"kontakt{i}@example.com").values(**demo_site(i)))
         if admin and not db.scalar(select(users.c.email).where(users.c.email == admin)):
             db.execute(users.insert().values(email=admin, name="Radosław Adamczyk" if demo else admin,
                                              role="admin"))
@@ -62,6 +86,7 @@ def seed(db):
     for i, name in enumerate(names):
         domain = name.lower().replace(" ", "") + [".pl",".com",".pl",".es"][i%4]
         db.execute(clients.insert().values(name=name, domain=domain, company=companies[i%3],
+            **demo_site(i),
             contact=people[i%6], email=f"kontakt{i}@example.com", lang=["pl","en","pl","es"][i%4]))
         for n in range(180):
             idx = n%30

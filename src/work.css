@@ -1,0 +1,375 @@
+dialog:has(.task-sheet) {
+  width: min(94vw, 960px);
+}
+.task-path {
+  color: var(--muted);
+  font-weight: 550;
+  font-size: 13px;
+  padding-right: 38px;
+  overflow-wrap: anywhere;
+}
+.task-path span {
+  width: 9px;
+  height: 9px;
+  border-radius: 50%;
+  flex: none;
+}
+.task-layout {
+  display: grid;
+  grid-template-columns: minmax(0, 1.35fr) minmax(325px, 1fr);
+  grid-template-areas: "title sidebar" "body sidebar";
+  grid-template-rows: auto 1fr;
+  gap: 18px 28px;
+  align-items: start;
+}
+.task-sidebar {
+  grid-area: sidebar;
+  display: grid;
+  gap: 18px;
+  min-width: 0;
+  grid-template-columns: minmax(0, 1fr);
+}
+.task-title textarea,
+.check-line textarea {
+  field-sizing: content;
+  resize: none;
+  min-height: 40px;
+}
+.task-title {
+  grid-area: title;
+}
+.task-title :is(input, textarea) {
+  font: 700 23px/1.4 Jakarta;
+  letter-spacing: -0.04em;
+  padding: 8px 0;
+  border-radius: 0;
+  border-color: transparent transparent var(--border);
+}
+.task-title :is(input, textarea):focus {
+  border-bottom-color: var(--blue);
+}
+.task-title label {
+  display: block;
+  margin-bottom: 12px;
+}
+
+.task-layout .tracking .timer-button {
+  width: 100%;
+  min-height: 38px;
+}
+.task-layout .time-actions button {
+  flex: auto;
+}
+.task-layout .tracking .duration {
+  font-variant-numeric: tabular-nums;
+}
+.task-layout .tracking > .split .duration {
+  font-size: 21px;
+}
+.task-fields {
+  display: grid;
+  gap: 14px;
+}
+.task-fields .pair {
+  display: contents;
+}
+.task-body {
+  grid-area: body;
+  display: grid;
+  gap: 10px;
+  overflow-wrap: anywhere;
+  grid-template-columns: minmax(0, 1fr);
+}
+.task-body .prose {
+  overflow: auto;
+  max-height: 300px;
+}
+.task-body textarea {
+  line-height: 1.55;
+}
+.task-sheet > .submit,
+.sheet-edit > .submit {
+  position: sticky;
+  bottom: -28px;
+  background: white;
+  padding: 14px 0;
+  border-top: 1px solid var(--border);
+  z-index: 1;
+}
+.work-checks {
+  margin-top: 14px;
+}
+.work-checks progress,
+.check-count progress {
+  width: 100%;
+  accent-color: var(--blue);
+  height: 7px;
+  margin: 12px 0;
+}
+.check-count progress {
+  max-width: 84px;
+}
+.ticket .check-count {
+  margin: -6px 0 8px;
+}
+.check-line {
+  border-bottom: 1px solid var(--border);
+  gap: 5px;
+}
+.check-line textarea.grow {
+  font-size: 13px;
+  border-color: transparent;
+  padding: 9px 5px;
+}
+.check-line textarea.grow:focus,
+.check-line textarea.grow:hover {
+  border-color: var(--border);
+}
+.check-line input:checked + textarea {
+  color: var(--muted);
+  text-decoration: line-through;
+}
+.check-line button {
+  font-size: 11px;
+  color: var(--muted);
+  gap: 4px;
+  max-width: 34%;
+  padding: 5px 0;
+}
+.check-line button:hover,
+.check-line button[aria-expanded="true"] {
+  color: var(--blue);
+}
+.check-details,
+.onboard-option {
+  padding: 14px;
+  background: #f6f7fa;
+  border-radius: 12px;
+}
+.check-details label,
+.onboard-option label:not(.row) {
+  display: block;
+  margin-top: 8px;
+}
+.onboard-option small {
+  margin: 5px 0 0 30px;
+}
+.onboard-option input[type="checkbox"] {
+  margin: 0;
+}
+.work-checks > .link {
+  margin-top: 14px;
+}
+.site-stack {
+  flex-wrap: wrap;
+  gap: 7px;
+  margin: -7px 0 22px;
+}
+.site-stack span,
+.account-manager {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  color: #565e71;
+  font-size: 12px;
+  overflow-wrap: anywhere;
+}
+.site-stack span {
+  background: white;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  padding: 6px 9px;
+}
+.site-stack svg,
+.account-manager svg {
+  color: var(--blue);
+}
+.account-manager {
+  margin: 8px 0;
+}
+.client-tabs {
+  flex-wrap: wrap;
+  white-space: nowrap;
+  row-gap: 2px;
+}
+.client-tabs button[aria-pressed="true"] em {
+  background: var(--light);
+  color: var(--blue);
+}
+.client-task-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(115px, 18%) 115px 140px;
+  align-items: center;
+}
+.client-task-row strong {
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+.client-task-row .task-assignee {
+  color: var(--muted);
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.client-task-row .ticket-time {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  margin: 0;
+  font-size: 12px;
+}
+@media (max-width: 760px) {
+  .client-task-row {
+    grid-template-columns: minmax(0, 1fr) auto;
+    gap: 8px;
+    font-size: 12px;
+  }
+  .client-task-row .row {
+    grid-area: 1 / 2;
+    gap: 6px;
+  }
+}
+.records .tools input[type="month"] {
+  flex: 0 1 190px;
+}
+@media (max-width: 780px) {
+  .client-tabs {
+    justify-content: flex-start;
+    row-gap: 2px;
+  }
+  .client-tabs button {
+    padding-block: 8px;
+  }
+}
+@media (max-width: 780px) {
+  .task-sidebar {
+    display: contents;
+  }
+  .task-layout {
+    display: flex;
+    flex-direction: column;
+    align-items: stretch;
+  }
+  .task-title :is(input, textarea) {
+    font-size: 19px;
+  }
+  .task-fields {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 10px;
+  }
+  .task-fields > label {
+    grid-column: span 2;
+  }
+  .task-fields select,
+  .task-fields input {
+    font-size: 13px;
+    padding: 9px 5px;
+  }
+  .task-sheet > .submit,
+  .sheet-edit > .submit {
+    bottom: -18px;
+  }
+}
+
+dialog:has(.sheet-edit) {
+  width: min(94vw, 800px);
+}
+.generated,
+.remainder {
+  background: #f4f6ff;
+  padding: 13px 15px;
+  border-radius: 12px;
+  color: #364093;
+  font-size: 13px;
+}
+.generated p {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  line-height: 1.55;
+  margin-top: 8px;
+  color: var(--ink);
+}
+.generated .btn {
+  height: 32px;
+}
+.presets {
+  flex-wrap: wrap;
+}
+.presets button {
+  background: var(--light);
+  color: var(--blue);
+  font-size: 12px;
+  padding: 7px 10px;
+  border-radius: 9px;
+}
+.sheet-edit details {
+  padding: 10px 12px;
+  border: 1px solid var(--border);
+  border-radius: 11px;
+}
+.sheet-edit summary {
+  color: var(--ink);
+}
+.sheet-edit details label {
+  color: var(--ink);
+}
+.sheet-edit .row input[type="checkbox"] {
+  flex-shrink: 0;
+  margin: 0;
+}
+.seo-filters input[type="month"] {
+  padding-left: 12px;
+  width: auto;
+  max-width: 100%;
+}
+.seo-filters .remainder {
+  white-space: nowrap;
+}
+.seo-row .stage,
+.record .stage {
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+.stage:is(.s6, .s7, .s8, .s9, .s10, .s11) {
+  background: #f3f4f7;
+  color: #565e71;
+}
+.metric-table {
+  overflow: auto;
+  max-height: 65vh;
+  scrollbar-width: thin;
+}
+.metric-table table {
+  border-collapse: separate;
+  border-spacing: 0;
+  width: 100%;
+  font-size: 13px;
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+.metric-table :is(td, th) {
+  border-bottom: 1px solid var(--border);
+  padding: 16px;
+  min-width: 127px;
+}
+.metric-table th {
+  color: var(--muted);
+  background: #fafafa;
+  position: sticky;
+  top: 0;
+  font-weight: 550;
+}
+.metric-table :is(td, th):first-child {
+  left: 0;
+  position: sticky;
+  text-align: left;
+  background: #f8f9ff;
+  min-width: 145px;
+  white-space: nowrap;
+}
+.metric-table th:first-child {
+  z-index: 1;
+}
+.measurements > p {
+  margin-top: 16px;
+  color: var(--muted);
+}

@@ -1,3 +1,12 @@
+import { contentStages } from "./seoStages";
+import {
+  BriefFields,
+  monthName,
+  PagePlan,
+  pageStages,
+  type Brief,
+  type Optimization,
+} from "./planning";
 import { useEffect, useState, type FormEvent } from "react";
 import {
   ArrowUpRight,
@@ -7,6 +16,7 @@ import {
   Plus,
   ChevronRight,
   MessageSquare,
+  ListChecks,
   FileText,
   Link2,
   Send,
@@ -36,6 +46,7 @@ type Props = { t: T; lang: Lang; client: Client; readOnly: boolean };
 type Shortcut = { key: string; name: string; default: string; url: string };
 type Entry = { id: number; revision: number };
 export type Content = Entry & {
+  brief?: Brief;
   title: string;
   keyword: string;
   body: string;
@@ -44,9 +55,16 @@ export type Content = Entry & {
   document: string;
   target: string;
 };
-type Item = { label: string; detail: string; done: boolean };
-type Page = Entry & { url: string; items: Item[]; comments: Comment[] };
+type Item = { current?: string; label: string; detail: string; done: boolean };
+type Page = Entry & {
+  optimization?: Optimization;
+  url: string;
+  items: Item[];
+  comments: Comment[];
+};
 type RecordRow = Entry & {
+  period?: string;
+  kind?: string;
   title: string;
   keyword: string;
   deadline: string | null;
@@ -79,13 +97,6 @@ const palette: Record<string, string> = {
   gtm: "#4285f4",
   bing: "#109caa",
 };
-export const statusNames = (t: T) => [
-  t("Zaplanowane", "Planned", "Planificado", "Geplant", "Planificat"),
-  t("W pisaniu", "Writing", "En redacción", "In Arbeit", "În redactare"),
-  t("Napisane", "Written", "Redactado", "Geschrieben", "Redactat"),
-  t("Do akceptacji", "In review", "En revisión", "In Prüfung", "În revizuire"),
-  t("Opublikowane", "Published", "Publicado", "Veröffentlicht", "Publicat"),
-];
 const formData = (e: FormEvent<HTMLFormElement>) => {
   e.preventDefault();
   return Object.fromEntries(new FormData(e.currentTarget)) as Record<
@@ -268,12 +279,16 @@ export function Shortcuts({ t, client, readOnly }: Props) {
 }
 
 export function ClientTabs({
+  readOnly,
   t,
   tab,
+  taskCount,
   change,
 }: {
   t: T;
   tab: string;
+  taskCount: number;
+  readOnly: boolean;
   change: (tab: string) => void;
 }) {
   return (
@@ -285,19 +300,46 @@ export function ClientTabs({
             "",
             t("Przegląd", "Overview", "Resumen", "Übersicht", "Prezentare"),
           ],
+          [
+            ListChecks,
+            "tasks",
+            t("Zadania", "Tasks", "Tareas", "Aufgaben", "Sarcini"),
+          ],
           [FileText, "content", plan(t)],
           [Link2, "urls", subpages(t)],
+          [
+            TrendingUp,
+            "backlinks",
+            t(
+              "Linki zewnętrzne",
+              "Backlinks",
+              "Enlaces externos",
+              "Backlinks",
+              "Linkuri externe",
+            ),
+          ],
+          [
+            ChartNoAxesCombined,
+            "analytics",
+            t("Analityka", "Analytics", "Analítica", "Analysen", "Analiză"),
+          ],
         ] as const
-      ).map(([Icon, value, label]) => (
-        <button
-          key={String(value)}
-          aria-pressed={tab === value}
-          onClick={() => change(String(value))}
-        >
-          <Icon size={16} />
-          {String(label)}
-        </button>
-      ))}
+      )
+        .filter(
+          ([, key]) =>
+            !readOnly || (key !== "analytics" && key !== "backlinks"),
+        )
+        .map(([Icon, value, label]) => (
+          <button
+            key={String(value)}
+            aria-pressed={tab === value}
+            onClick={() => change(String(value))}
+          >
+            <Icon size={16} />
+            {String(label)}
+            {value === "tasks" && <em>{taskCount}</em>}
+          </button>
+        ))}
     </div>
   );
 }
@@ -309,13 +351,17 @@ export function Records(props: Props & { kind: Kind }) {
   const [data, set] = useState<List>({ rows: [], total: 0 }),
     [page, turn] = useState(1),
     [q, search] = useState(""),
+    [period, setPeriod] = useState(""),
     [status, filter] = useState(-1);
   const [version, refresh] = useState(0),
     [notice, notify] = useState(""),
     [loading, load] = useState(true);
   const [modal, open] = useState<Content | Page | "new">();
   const { busy, error, run, fail } = useRequest(t);
-  const names = statusNames(t);
+  const stages = articles
+    ? contentStages(t)
+    : pageStages(t).map((name, id) => ({ id, name, color: id }));
+  const byId = new Map(stages.map((stage) => [stage.id, stage]));
   function close() {
     open(undefined);
     fail("");
@@ -334,6 +380,8 @@ export function Records(props: Props & { kind: Kind }) {
             kind +
             "?q=" +
             encodeURIComponent(q.trim()) +
+            "&period=" +
+            encodeURIComponent(period) +
             "&status=" +
             status +
             "&page=" +
@@ -357,7 +405,7 @@ export function Records(props: Props & { kind: Kind }) {
       active = false;
       clearTimeout(timer);
     };
-  }, [page, q, status, version, kind, path]);
+  }, [page, q, period, status, version, kind, path]);
   const id = typeof modal === "object" ? modal.id : null;
   const address = path + kind + (id ? "/" + id : "");
   function remove() {
@@ -396,6 +444,7 @@ export function Records(props: Props & { kind: Kind }) {
         notify(t("Zapisano", "Saved", "Guardado", "Gespeichert", "Salvat"));
       if (!id) {
         search("");
+        setPeriod("");
         filter(-1);
         turn(1);
       }
@@ -443,23 +492,31 @@ export function Records(props: Props & { kind: Kind }) {
             turn(1);
           }}
         />
-        {articles && (
-          <select
-            aria-label={all}
-            value={status}
-            onChange={(e) => {
-              filter(+e.target.value);
-              turn(1);
-            }}
-          >
-            <option value="-1">{all}</option>
-            {names.map((s, i) => (
-              <option value={i} key={s}>
-                {s}
-              </option>
-            ))}
-          </select>
-        )}
+        <input
+          type="month"
+          value={period}
+          aria-label={monthName(t)}
+          title={monthName(t)}
+          onChange={(e) => {
+            setPeriod(e.target.value);
+            turn(1);
+          }}
+        />
+        <select
+          aria-label={all}
+          value={status}
+          onChange={(e) => {
+            filter(+e.target.value);
+            turn(1);
+          }}
+        >
+          <option value="-1">{all}</option>
+          {stages.map(({ id, name }) => (
+            <option value={id} key={id}>
+              {name}
+            </option>
+          ))}
+        </select>
       </div>
       {notice && <p role="status">{notice}</p>}
       {!modal && error && <p className="error">{error}</p>}
@@ -482,18 +539,31 @@ export function Records(props: Props & { kind: Kind }) {
                   <FileText size={18} />
                   <span>
                     <strong>{r.title}</strong>
-                    <small>{r.keyword || r.target}</small>
+                    <small>
+                      {[r.kind, r.period, r.keyword || r.target]
+                        .filter(Boolean)
+                        .join(" · ")}
+                    </small>
                   </span>
                   <small>
                     {r.deadline &&
                       dayLabel(r.deadline, lang) + " " + r.deadline.slice(0, 4)}
                   </small>
-                  <b className={"stage s" + r.status}>{names[r.status]}</b>
+                  <b className={"stage s" + byId.get(r.status)?.color}>
+                    {byId.get(r.status)?.name}
+                  </b>
                 </>
               ) : (
                 <>
                   <Link2 size={18} />
-                  <strong>{r.url}</strong>
+                  <span>
+                    <strong>{r.url}</strong>
+                    <small>
+                      {[byId.get(r.status)?.name, r.period]
+                        .filter(Boolean)
+                        .join(" · ")}
+                    </small>
+                  </span>
                   <span className="progress">
                     <b>
                       <i
@@ -638,7 +708,15 @@ export function ContentForm({
   remove,
   save,
 }: EditorProps & { value?: Content }) {
-  const names = statusNames(t);
+  const [brief, setBrief] = useState<Brief>(v?.brief || {});
+  const [values, setValues] = useState<Record<string, string>>({
+    title: v?.title || "",
+    keyword: v?.keyword || "",
+    target: v?.target || "",
+    document: v?.document || "",
+    status: String(v?.status || 0),
+  });
+  const stages = contentStages(t);
   const document = t(
     "Link do dokumentu",
     "Document link",
@@ -651,7 +729,7 @@ export function ContentForm({
       <>
         <h2>{v.title}</h2>
         <p>
-          {names[v.status]} · {v.deadline}
+          {stages.find((stage) => stage.id === v.status)?.name} · {v.deadline}
         </p>
         {v.keyword && (
           <p>
@@ -679,10 +757,21 @@ export function ContentForm({
     );
   return (
     <form
+      className="sheet-edit"
+      onChange={(e) => {
+        const el = e.target;
+        if (!(
+          el instanceof HTMLInputElement || el instanceof HTMLSelectElement
+        ))
+          return;
+        if (Object.hasOwn(values, el.name))
+          setValues({ ...values, [el.name]: el.value });
+      }}
       onSubmit={(e) => {
         const f = formData(e);
         save({
           ...f,
+          brief,
           revision: v?.revision,
           status: +f.status,
           deadline: f.deadline || null,
@@ -698,9 +787,9 @@ export function ContentForm({
         <label>
           Status
           <select name="status" defaultValue={v?.status ?? 0}>
-            {names.map((s, i) => (
-              <option key={s} value={i}>
-                {s}
+            {stages.map(({ id, name }) => (
+              <option key={id} value={id}>
+                {name}
               </option>
             ))}
           </select>
@@ -742,6 +831,7 @@ export function ContentForm({
           rows={6}
         />
       </label>
+      <BriefFields {...{ t, brief, values }} set={setBrief} />
       <small>{shared(t)}</small>
       <Submit {...{ t, busy, remove }} />
     </form>
@@ -761,6 +851,10 @@ function PageForm({
   page: Page;
   post: (body: string) => Promise<Comment | undefined>;
 }) {
+  const [optimization, setPlan] = useState<Optimization>(
+    page.optimization || {},
+  );
+  const [url, setUrl] = useState(page.url);
   const [items, set] = useState(page.items),
     [thread, notes] = useState(page.comments),
     [body, type] = useState("");
@@ -793,17 +887,29 @@ function PageForm({
         {page.url} <ArrowUpRight size={15} />
       </a>
       <form
+        className="sheet-edit"
         onSubmit={(e) => {
-          const f = formData(e);
-          if (!readOnly) save({ url: f.url, items, revision: page.revision });
+          e.preventDefault();
+          if (!readOnly)
+            save({ url, optimization, items, revision: page.revision });
         }}
       >
         {!readOnly && (
           <label>
             URL
-            <input name="url" defaultValue={page.url} required />
+            <input
+              name="url"
+              value={url}
+              onChange={(e) => setUrl(e.target.value)}
+              required
+            />
           </label>
         )}
+        <PagePlan
+          {...{ t, items, url, readOnly }}
+          plan={optimization}
+          set={setPlan}
+        />
         <strong className="row">
           {t("Postęp", "Progress", "Progreso", "Fortschritt", "Progres")}
           <em>
@@ -850,27 +956,80 @@ function PageForm({
               )}
             </div>
             {readOnly ? (
-              <p>{item.detail}</p>
+              <>
+                <p>{item.current}</p>
+                <p>{item.detail}</p>
+              </>
             ) : (
-              <textarea
-                aria-label={item.label + " · SEO"}
-                value={item.detail}
-                rows={2}
-                maxLength={10000}
-                placeholder={t(
-                  "Proponowana treść lub opis zmiany",
-                  "Proposed text or change",
-                  "Texto propuesto o cambio",
-                  "Vorschlag oder Beschreibung",
-                  "Text propus sau modificare",
-                )}
-                onChange={(e) => change(i, { detail: e.target.value })}
-              />
+              <div className="pair">
+                <label>
+                  {t(
+                    "Propozycja",
+                    "Proposed",
+                    "Propuesta",
+                    "Vorschlag",
+                    "Propunere",
+                  )}{" "}
+                  {/^meta (title|description)$/i.test(item.label) && (
+                    <em>{item.detail.length}</em>
+                  )}
+                  <textarea
+                    aria-label={item.label + " · SEO"}
+                    value={item.detail}
+                    rows={2}
+                    maxLength={10000}
+                    placeholder={t(
+                      "Proponowana treść lub opis zmiany",
+                      "Proposed text or change",
+                      "Texto propuesto o cambio",
+                      "Vorschlag oder Beschreibung",
+                      "Text propus sau modificare",
+                    )}
+                    onChange={(e) => change(i, { detail: e.target.value })}
+                  />
+                </label>
+                <label>
+                  {t("Obecnie", "Current", "Actual", "Aktuell", "Actual")}{" "}
+                  {/^meta (title|description)$/i.test(item.label) && (
+                    <em>{item.current?.length || 0}</em>
+                  )}
+                  <textarea
+                    value={item.current || ""}
+                    maxLength={10000}
+                    rows={2}
+                    onChange={(e) => change(i, { current: e.target.value })}
+                  />
+                </label>
+              </div>
             )}
           </div>
         ))}
         {!readOnly && (
           <>
+            <div className="row presets">
+              {[
+                "Meta title",
+                "Meta description",
+                "Canonical",
+                "Meta robots",
+                "H1",
+                "Nagłówki",
+                "Linkowanie wewnętrzne",
+              ]
+                .filter((label) => !items.some((i) => i.label === label))
+                .map((label) => (
+                  <button
+                    type="button"
+                    key={label}
+                    disabled={items.length >= 100}
+                    onClick={() =>
+                      set([...items, { label, detail: "", done: false }])
+                    }
+                  >
+                    + {label}
+                  </button>
+                ))}
+            </div>
             <button
               className="link"
               type="button"

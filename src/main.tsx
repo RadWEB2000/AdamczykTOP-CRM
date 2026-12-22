@@ -31,7 +31,6 @@ import {
   Globe,
   Square,
   CheckSquare,
-  Building2,
   CircleCheck,
 } from "lucide-react";
 import {
@@ -60,7 +59,18 @@ import { Trend, Donut, SourceChart } from "./charts";
 import { ClientTabs, Shortcuts, Records } from "./projects";
 import { Reports } from "./reports";
 import { Dialog } from "./Dialog";
-import { ClientTable, Board, CustomerDetails, Library, Access } from "./views";
+import { Brand } from "./Brand";
+import { CompanySwitch } from "./CompanySwitch";
+import { Changelog, VersionButton } from "./releases";
+import {
+  ClientTable,
+  ClientTasks,
+  Board,
+  SiteStack,
+  CustomerDetails,
+  Library,
+  Access,
+} from "./views";
 import { ClientForm, TaskForm, DocForm, AccessForm } from "./forms";
 import "lenis/dist/lenis.css";
 import "./style.css";
@@ -69,23 +79,10 @@ import { SeoList, SeoTools } from "./seo";
 import "./seo.css";
 import { TimeProvider, ActiveTimer } from "./tracking";
 import "./tracking.css";
+import "./work.css";
+import { Analytics } from "./analytics";
 import { Offers } from "./offers";
 const seoPages = ["content", "backlinks", "tools", "offers"];
-
-function Brand() {
-  return (
-    <div className="brand">
-      <svg viewBox="0 0 32 26">
-        <path fill="#121527" d="M0 26 15 0h8L8 26z" />
-        <path fill="#3848ed" d="M10 26 25 0h7L17 26z" />
-        <path fill="#9ca4e5" d="M20 26 32 6v20z" />
-      </svg>
-      <span>
-        Adamczyk<b>.TOP</b>
-      </span>
-    </div>
-  );
-}
 
 function Login({
   session,
@@ -156,7 +153,7 @@ function Login({
   );
 }
 type Modal =
-  | { kind: "search" | "bell" | "settings" }
+  | { kind: "search" | "bell" | "settings" | "changelog" }
   | { kind: "user"; item?: Workspace["users"][number] }
   | { kind: "client"; item?: Client }
   | { kind: "task"; item?: Partial<Task> }
@@ -262,7 +259,13 @@ function CRM({
     [busy, wait] = useState(false),
     [version, reload] = useState(0);
   const [path, id, subview] = route.split("/");
-  const tab = subview === "content" || subview === "urls" ? subview : "";
+  const tab =
+    subview === "tasks" ||
+    subview === "content" ||
+    subview === "urls" ||
+    (!external && (subview === "analytics" || subview === "backlinks"))
+      ? subview
+      : "";
   const page = external
     ? "client"
     : path === "access" && !admin
@@ -646,7 +649,16 @@ function CRM({
     </button>
   );
   const actions = { t, lang, save, busy, data, user };
-  const seoProps = { t, lang, projects, company: filter, navigate };
+  const seoProps = {
+    t,
+    lang,
+    projects,
+    company: filter,
+    companies,
+    switchCompany,
+    allCompanies,
+    navigate,
+  };
   const today = new Date().toLocaleDateString(lang, {
     weekday: "long",
     day: "numeric",
@@ -683,34 +695,44 @@ function CRM({
             </button>
           </div>
 
-          <nav>
-            <h4>
-              {t(
-                "Menu główne",
-                "Main menu",
-                "Menú principal",
-                "Hauptmenü",
-                "Meniu principal",
-              )}
-            </h4>
-            {menu
-              .filter((n) => n[0] !== "access" && !seoPages.includes(n[0]))
-              .map(navLink)}
-          </nav>
-          {!external && (
-            <nav className="seo-nav" aria-label="SEO">
-              <h4>SEO</h4>
-              {menu.filter(([key]) => seoPages.includes(key)).map(navLink)}
+          <div className="sidebar-links">
+            <nav>
+              <h4>
+                {t(
+                  "Menu główne",
+                  "Main menu",
+                  "Menú principal",
+                  "Hauptmenü",
+                  "Meniu principal",
+                )}
+              </h4>
+              {menu
+                .filter((n) => n[0] !== "access" && !seoPages.includes(n[0]))
+                .map(navLink)}
             </nav>
-          )}
+            {!external && (
+              <nav className="seo-nav" aria-label="SEO">
+                <h4>SEO</h4>
+                {menu.filter(([key]) => seoPages.includes(key)).map(navLink)}
+              </nav>
+            )}
 
-          <nav className="foot">
-            {menu.filter((n) => n[0] === "access").map(navLink)}
-            <button title={settings} onClick={() => open({ kind: "settings" })}>
-              <Settings2 />
-              <span>{settings}</span>
-            </button>
-          </nav>
+            <nav className="foot">
+              {menu.filter((n) => n[0] === "access").map(navLink)}
+              <button
+                title={settings}
+                onClick={() => open({ kind: "settings" })}
+              >
+                <Settings2 />
+                <span>{settings}</span>
+              </button>
+            </nav>
+          </div>
+          <VersionButton
+            t={t}
+            email={user.email}
+            open={() => open({ kind: "changelog" })}
+          />
         </aside>
         <div className="navbar" role="toolbar" aria-label="CRM">
           <button
@@ -721,25 +743,13 @@ function CRM({
             <Menu size={21} />
           </button>
           {!external && (
-            <label className="select company-switch">
-              <Building2 size={17} />
-              <span>{company || allCompanies}</span>
-              {companies.length > 1 && (
-                <>
-                  <ChevronDown size={16} />
-                  <select
-                    aria-label={firmLabel}
-                    value={company}
-                    onChange={(e) => switchCompany(e.target.value)}
-                  >
-                    <option value="">{allCompanies}</option>
-                    {companies.map((c) => (
-                      <option key={c}>{c}</option>
-                    ))}
-                  </select>
-                </>
-              )}
-            </label>
+            <CompanySwitch
+              companies={companies}
+              company={company}
+              allCompanies={allCompanies}
+              label={firmLabel}
+              onChange={switchCompany}
+            />
           )}
           <button
             className="search"
@@ -921,16 +931,34 @@ function CRM({
             </header>
           )}
 
+          {client && <SiteStack client={client} t={t} />}
           {client && (
             <ClientTabs
               t={t}
               tab={tab}
+              taskCount={tasks.length}
+              readOnly={external}
               change={(s) =>
                 navigate("client/" + client.id + (s ? "/" + s : ""))
               }
             />
           )}
-          {client && tab ? (
+          {client && tab === "tasks" ? (
+            <ClientTasks
+              key={client.id}
+              {...{ tasks, t, lang, openTask }}
+              users={external ? undefined : data.users}
+            />
+          ) : client && tab === "backlinks" ? (
+            <SeoList
+              key={"links-" + client.id}
+              {...seoProps}
+              kind="backlinks"
+              scoped={client}
+            />
+          ) : client && tab === "analytics" ? (
+            <Analytics key={client.id} {...{ t, client, lang }} />
+          ) : client && (tab === "content" || tab === "urls") ? (
             <Records
               key={client.id + tab}
               {...{ client, t, lang, readOnly: external }}
@@ -1068,6 +1096,9 @@ function CRM({
         </main>
         {modal && (
           <Dialog close={() => open()}>
+            {modal.kind === "changelog" && (
+              <Changelog {...{ t, lang, external }} />
+            )}
             {modal.kind === "settings" && (
               <>
                 <h2>{settings}</h2>
@@ -1166,6 +1197,7 @@ function CRM({
             )}
             {modal.kind === "task" && (
               <TaskForm
+                key={modal.item?.id ?? "new"}
                 {...actions}
                 data={{
                   ...data,

@@ -4,11 +4,12 @@ from typing import Literal
 
 from fastapi import APIRouter, Depends, HTTPException, Query
 from pydantic import Field, HttpUrl
-from sqlalchemy import (Column, Date, ForeignKey, Index, Integer, String,
+from sqlalchemy import (BigInteger, Column, Date, ForeignKey, Index, Integer, String,
                         Table, func, or_, select)
 
 from . import db
-from .projects import Form, content, normalize, update
+from .projects import Form, Period, content, normalize, update
+from .seo_stages import CONTENT_ALIASES, LINK_ALIASES, stage_column, stage_id
 
 backlinks = Table("backlinks", db.meta,
     Column("id", Integer, primary_key=True),
@@ -20,17 +21,28 @@ backlinks = Table("backlinks", db.meta,
     Column("status", Integer, nullable=False),
     Column("deadline", Date),
     Column("notes", String),
+    Column("period", String(7)), Column("portal", String), Column("platform", String),
+    Column("document", String), Column("linking", String),
+    # Store integer grosze, including explicit zeros. A missing budget has no remainder.
+    Column("budget", BigInteger), Column("cost", BigInteger),
     Column("revision", Integer, nullable=False, default=1))
 Index("backlinks_scope", backlinks.c.client, backlinks.c.status, backlinks.c.deadline)
 Index("content_scope", content.c.client, content.c.status, content.c.deadline)
 
 
 class Backlink(Form):
-    source: str = Field(min_length=1, max_length=2083)
+    source: str = Field("", max_length=2083)
+    period: Period = ""
+    portal: str = Field("", max_length=300)
+    platform: str = Field("", max_length=200)
+    document: str = Field("", max_length=2083)
+    linking: str = Field("", max_length=10000)
+    budget: int | None = Field(None, ge=0, le=99999999999)
+    cost: int | None = Field(None, ge=0, le=99999999999)
     target: str = Field(min_length=1, max_length=2083)
     anchor: str = Field("", max_length=500)
     rel: Literal["follow", "nofollow", "sponsored", "ugc"]
-    status: int = Field(ge=0, le=3)
+    status: int = Field(ge=0, le=10)
     deadline: date | None = None
     notes: str = Field("", max_length=10000)
     revision: int = Field(1, ge=1)
@@ -41,7 +53,7 @@ def router(staff, assigned, check):
 
     @routes.get("/{kind}")
     def overview(kind: Literal["content", "backlinks"], company: str = "",
-                 cid: int | None = None, status: int = Query(-1, ge=-1, le=4),
+                 cid: int | None = None, status: int = Query(-1, ge=-1, le=11), period: Period = "",
                  page: int = Query(1, ge=1), q: str = Query("", max_length=300),
                  user=Depends(staff)):
         with db.engine.connect() as conn:
@@ -53,29 +65,42 @@ def router(staff, assigned, check):
             clients = db.clients.c
             table = content if kind == "content" else backlinks
             c = table.c
+            aliases = CONTENT_ALIASES if kind == "content" else LINK_ALIASES
+            stage = stage_column(c.status, aliases)
             conditions = [clients.company.in_([company] if company else allowed)]
             if cid is not None:
                 conditions.append(c.client == cid)
             if kind == "content":
                 search = [c.title, c.keyword, c.target]
-                fields = [c.title, c.keyword]
+                fields = [c.title, c.keyword, c.brief["kind"].as_string().label("kind")]
+                month = c.brief["period"].as_string()
             else:
-                search = [c.source, c.anchor, c.target]
-                fields = [c.source, c.anchor, c.rel]
+                search = [c.source, c.anchor, c.target, c.portal, c.platform]
+                month = c.period
+                remainder = c.budget - func.coalesce(c.cost, 0)
+                fields = [c.source, c.anchor, c.rel, c.portal, c.platform, c.budget, c.cost,
+                          remainder.label("remaining")]
+            if period:
+                conditions.append(month == period)
+            fields.append(month.label("period"))
             if q.strip():
                 conditions.append(or_(*(col.icontains(q.strip(), autoescape=True)
                                         for col in [clients.name, clients.domain, *search])))
             joined = table.join(db.clients)
-            totals = select(c.status, func.count()).select_from(joined).where(
-                *conditions).group_by(c.status)
+            totals = select(stage, func.count()).select_from(joined).where(
+                *conditions).group_by(stage)
             counts = dict(conn.execute(totals).all())
             if status != -1:
-                conditions.append(c.status == status)
-            stmt = (select(c.id, c.client, c.revision, c.status, c.deadline, c.target, *fields)
+                conditions.append(stage == stage_id(status, aliases))
+            stmt = (select(c.id, c.client, c.revision, stage, c.deadline, c.target, *fields)
                     .select_from(joined).where(*conditions)
                     .order_by(c.deadline.asc().nulls_last(), c.id.desc())
                     .limit(25).offset((page-1)*25))
-            return {"counts": counts, "rows": [dict(row) for row in conn.execute(stmt).mappings()]}
+            result = {"counts": counts, "rows": [dict(row) for row in conn.execute(stmt).mappings()]}
+            if kind == "backlinks":
+                result["remaining"] = conn.scalar(select(func.sum(remainder)).select_from(
+                    joined).where(*conditions)) or 0
+            return result
 
     @routes.get("/backlinks/{cid}/{item}")
     def details(cid: int, item: int, user=Depends(staff)):
@@ -85,21 +110,28 @@ def router(staff, assigned, check):
                 backlinks.c.client == cid, backlinks.c.id == item)).mappings().first()
             if not row:
                 raise HTTPException(404)
-            return dict(row)
+            return dict(row, status=stage_id(row["status"], LINK_ALIASES))
 
     @routes.post("/backlinks/{cid}")
     @routes.put("/backlinks/{cid}/{item}")
     def write(cid: int, data: Backlink, item: int | None = None, user=Depends(staff)):
         with db.engine.begin() as conn:
             project = check(conn, user, cid)
-            data.source = normalize(data.source)
-            source = HttpUrl(data.source).host
-            root = project.domain.lower().removeprefix("www.")
-            if source == root or source.endswith("." + root):
+            data.status = stage_id(data.status, LINK_ALIASES)
+            if data.document:
+                data.document = normalize(data.document)
+            if data.source:
+                data.source = normalize(data.source)
+                source = HttpUrl(data.source).host
+                root = project.domain.lower().removeprefix("www.")
+                if source == root or source.endswith("." + root):
+                    raise HTTPException(422)
+            elif not data.portal or data.status in (2, 3):
                 raise HTTPException(422)
             data.target = normalize(data.target, project.domain)
             if item is not None:
-                return update(conn, backlinks, cid, item, data.model_dump())
+                return update(conn, backlinks, cid, item, dict(data.model_dump(exclude_unset=True),
+                                                              revision=data.revision))
             result = conn.execute(backlinks.insert().values(
                 client=cid, **data.model_dump(exclude={"revision"})))
             return result.inserted_primary_key[0]

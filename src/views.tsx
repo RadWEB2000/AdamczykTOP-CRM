@@ -1,3 +1,4 @@
+import { CompanyTabs, type CompanyTabsProps } from "./CompanySwitch";
 import { useEffect, useState, useRef } from "react";
 import {
   ArrowRight,
@@ -17,6 +18,13 @@ import {
   Pencil,
   Mountain,
   UserRoundCheck,
+  PanelsTopLeft,
+  CodeXml,
+  ShoppingBag,
+  ChartColumn,
+  Database,
+  Server,
+  Tags,
   Dumbbell,
   Sun,
   Box,
@@ -26,6 +34,7 @@ import {
   roleName,
   type T,
   type Task,
+  type Workspace,
   type Client,
   type Report,
   type Lang,
@@ -34,6 +43,9 @@ import {
   fmt,
   colors,
   statusLabels,
+  taskCategories,
+  iso,
+  monthLabel,
   taskOrder,
   isDone,
   dayLabel,
@@ -42,7 +54,13 @@ import {
   message,
 } from "./model";
 import { Article, type Actions, Remove } from "./forms";
-import { TaskTimer } from "./tracking";
+import { TaskTime } from "./tracking";
+import { CompanyLogo } from "./Brand";
+
+function shortName(name: string) {
+  const [first, ...rest] = name.trim().split(/\s+/);
+  return rest.length ? first[0] + ". " + rest.join(" ") : first;
+}
 
 function Logo({ id }: { id: number }) {
   const i = (id - 1) % 5,
@@ -142,7 +160,10 @@ export function ClientTable({
                   <small>{c.domain}</small>
                 </div>
               </div>
-              <span>{c.company}</span>
+              <span className="client-company">
+                <CompanyLogo compact company={c.company} />
+                <span>{c.company}</span>
+              </span>
               <strong>
                 {stats.has(c.id) ? fmt(stats.get(c.id)!.clicks, lang) : "—"}
               </strong>
@@ -182,21 +203,18 @@ export function Board({
   openTask,
   user,
   navigate,
-}: Actions & {
-  tasks: Task[];
-  projects: Client[];
-  mode?: string;
-  company: string;
-  companies: string[];
-  switchCompany: (value: string) => void;
-  allCompanies: string;
-  client: number;
-  selectClient: (id: number) => void;
-  meMode: boolean;
-  toggleMe: (value: boolean) => void;
-  navigate: (s: string) => void;
-  openTask: (k: Partial<Task>) => void;
-}) {
+}: Actions &
+  CompanyTabsProps & {
+    tasks: Task[];
+    projects: Client[];
+    mode?: string;
+    client: number;
+    selectClient: (id: number) => void;
+    meMode: boolean;
+    toggleMe: (value: boolean) => void;
+    navigate: (s: string) => void;
+    openTask: (k: Partial<Task>) => void;
+  }) {
   const [focus, over] = useState(-1);
   const labels = statusLabels(t),
     all = t(
@@ -253,20 +271,7 @@ export function Board({
   return (
     <>
       <div className="row filters">
-        {companies.length > 1 && (
-          <div className="firm-tabs" role="group" aria-label={allCompanies}>
-            {["", ...companies].map((c) => (
-              <button
-                key={c}
-                aria-pressed={company === c}
-                onClick={() => switchCompany(c)}
-              >
-                {c && <i className="firm-dot" data-company={c} />}
-                {c || allCompanies}
-              </button>
-            ))}
-          </div>
-        )}
+        <CompanyTabs {...{ companies, company, allCompanies, switchCompany }} />
         <select
           aria-label={all}
           onChange={(e) => selectClient(+e.target.value)}
@@ -403,40 +408,53 @@ export function Board({
                 )}
               </div>
               <div className="column-tasks">
-                {cards.map((k) => (
-                  <div
-                    draggable
-                    onDragEnd={() => over(-1)}
-                    onDragStart={(e) =>
-                      e.dataTransfer.setData("text/plain", String(k.id))
-                    }
-                    className="card ticket"
-                    key={k.id}
-                  >
-                    <button className="ticket-open" onClick={() => openTask(k)}>
-                      <small className="row">
-                        <Logo id={k.client} />
-                        {projectsById.get(k.client)?.name}
-                        {!company && (
-                          <i
-                            className="firm-dot"
-                            data-company={projectsById.get(k.client)?.company}
-                            title={projectsById.get(k.client)?.company}
-                          />
-                        )}
-                      </small>
-                      <strong>{k.title}</strong>
-                      <div className="split">
+                {cards.map((k) => {
+                  const project = projectsById.get(k.client);
+                  const owner = owners.get(k.owner) || k.owner;
+                  return (
+                    <div
+                      draggable
+                      onDragEnd={() => over(-1)}
+                      onDragStart={(e) =>
+                        e.dataTransfer.setData("text/plain", String(k.id))
+                      }
+                      className="card ticket"
+                      key={k.id}
+                    >
+                      <button
+                        className="ticket-open"
+                        onClick={() => openTask(k)}
+                      >
                         <small className="row">
-                          <CalendarDays size={14} />
-                          {dayLabel(k.due, lang)}
+                          <Logo id={k.client} />
+                          {project?.name}
+                          {project && <CompanyLogo company={project.company} />}
                         </small>
-                        <small>{owners.get(k.owner) || k.owner}</small>
+                        <strong>{k.title}</strong>
+                        {!!k.totalChecks && (
+                          <small className="row check-count">
+                            <CircleCheck size={14} />
+                            {k.doneChecks}/{k.totalChecks}
+                            <progress
+                              value={k.doneChecks}
+                              max={k.totalChecks}
+                            />
+                          </small>
+                        )}
+                      </button>
+                      <div className="ticket-meta">
+                        <time dateTime={k.due} title={k.due}>
+                          <CalendarDays size={14} aria-hidden="true" />
+                          {dayLabel(k.due, lang)}
+                        </time>
+                        <span className="ticket-owner" title={owner}>
+                          {shortName(owner)}
+                        </span>
+                        <TaskTime id={k.id} />
                       </div>
-                    </button>
-                    <TaskTimer id={k.id} />
-                  </div>
-                ))}
+                    </div>
+                  );
+                })}
               </div>
               <button
                 className="add-ticket"
@@ -453,8 +471,213 @@ export function Board({
     </>
   );
 }
+type ClientTasksProps = Pick<Actions, "t" | "lang"> & {
+  tasks: Task[];
+  openTask: (k: Task) => void;
+};
+
+export function ClientTasks({
+  tasks, t, lang, openTask, users,
+}: ClientTasksProps & { users?: Workspace["users"] }) {
+  const owners = users && new Map(users.map((u) => [u.email, u.name]));
+  const [selected, select] = useState<"start" | "cycle">();
+  const [period, setPeriod] = useState("");
+  const current = iso().slice(0, 7);
+  const cycle = tasks.filter((k) => k.category === "cycle");
+  const months = [...new Set([current, ...cycle.map((k) => k.due.slice(0, 7))])]
+    .sort()
+    .reverse();
+  const month = months.includes(period) ? period : current;
+  const groups = {
+    start: tasks.filter((k) => k.category === "start"),
+    cycle: cycle.filter((k) => k.due.startsWith(month)),
+  };
+  const visible = selected ? groups[selected] : tasks;
+  const categories = taskCategories(t);
+  const statuses = statusLabels(t);
+  const noTasks = t(
+    "Brak zadań",
+    "No tasks",
+    "Sin tareas",
+    "Keine Aufgaben",
+    "Nicio sarcină",
+  );
+  return (
+    <section className="card details client-tasks">
+      <div className="split">
+        <h2>{t("Zadania", "Tasks", "Tareas", "Aufgaben", "Sarcini")}</h2>
+        {selected && (
+          <button className="link" onClick={() => select(undefined)}>
+            {t(
+              "Pokaż wszystkie",
+              "Show all",
+              "Mostrar todas",
+              "Alle anzeigen",
+              "Arată toate",
+            )}
+          </button>
+        )}
+      </div>
+      <div className="task-summaries">
+        {(["start", "cycle"] as const).map((key) => {
+          const total = groups[key].length;
+          const done = groups[key].filter((k) => isDone(k.status)).length;
+          const percent = total ? (100 * done) / total : 0;
+          return (
+            <div className="task-summary" key={key}>
+              <button
+                aria-pressed={selected === key}
+                onClick={() => select(selected === key ? undefined : key)}
+              >
+                <strong>{categories[key]}</strong>
+                {total ? (
+                  <>
+                    <span className="split">
+                      <span>
+                        {statuses[3]} {done}/{total}
+                      </span>
+                      <b>
+                        {done === total
+                          ? 100
+                          : Math.min(99, Math.round(percent))}
+                        %
+                      </b>
+                    </span>
+                    <span className="task-meter">
+                      <span
+                        style={{
+                          width: percent + "%",
+                          background: done === total ? colors[3] : undefined,
+                        }}
+                      />
+                    </span>
+                  </>
+                ) : (
+                  <small>{noTasks}</small>
+                )}
+              </button>
+              {key === "start" ? (
+                <small>
+                  {t(
+                    "Cały okres współpracy",
+                    "All time",
+                    "Todo el período",
+                    "Gesamter Zeitraum",
+                    "Toată perioada",
+                  )}
+                </small>
+              ) : (
+                <select
+                  aria-label={t(
+                    "Miesiąc pakietu",
+                    "Package month",
+                    "Mes del paquete",
+                    "Paketmonat",
+                    "Luna pachetului",
+                  )}
+                  value={month}
+                  onChange={(e) => {
+                    setPeriod(e.target.value);
+                    select("cycle");
+                  }}
+                >
+                  {months.map((m) => (
+                    <option key={m} value={m}>
+                      {monthLabel(m, lang)}
+                    </option>
+                  ))}
+                </select>
+              )}
+            </div>
+          );
+        })}
+      </div>
+      {!visible.length && <p className="empty">{noTasks}</p>}
+      {visible.map((k) => (
+        <button
+          className={owners ? "taskRow client-task-row" : "split taskRow"}
+          key={k.id}
+          onClick={() => openTask(k)}
+        >
+          <strong>
+            {k.title}
+            <small>
+              {categories[k.category ?? "ongoing"]} · {dayLabel(k.due, lang)}{" "}
+              {k.due.slice(0, 4)}
+            </small>
+          </strong>
+          {owners && (
+            <>
+              <span className="task-assignee" title={owners.get(k.owner) || k.owner}>
+                {shortName(owners.get(k.owner) || k.owner)}
+              </span>
+              <TaskTime id={k.id} />
+            </>
+          )}
+          <span className="row">
+            <i style={{ background: colors[k.status] }} />
+            {statuses[k.status]}
+          </span>
+        </button>
+      ))}
+    </section>
+  );
+}
+
+export function SiteStack({ client, t }: { client: Client; t: T }) {
+  const tech = Array.from(
+    new Set(
+      (client.technologies || "")
+        .split(",")
+        .map((x) => x.trim())
+        .filter(Boolean),
+    ),
+  );
+  return (
+    <div className="site-stack row">
+      <span>
+        <PanelsTopLeft size={16} /> CMS · {client.cms || "—"}
+      </span>
+      {tech.length ? (
+        tech.map((name) => {
+          const Icon = /commerce|shop|magento/i.test(name)
+            ? ShoppingBag
+            : /analytics|ga4|matomo/i.test(name)
+              ? ChartColumn
+              : /gtm|tag manager/i.test(name)
+                ? Tags
+                : /sql|mongo|redis/i.test(name)
+                  ? Database
+                  : /cloudflare|nginx|apache/i.test(name)
+                    ? Server
+                    : CodeXml;
+          return (
+            <span key={name}>
+              <Icon size={15} />
+              {name}
+            </span>
+          );
+        })
+      ) : (
+        <small>
+          {t(
+            "Technologie",
+            "Technologies",
+            "Tecnologías",
+            "Technologien",
+            "Tehnologii",
+          )}{" "}
+          · —
+        </small>
+      )}
+    </div>
+  );
+}
+
 export function CustomerDetails({
   client: c,
+  data,
+  user,
   tasks,
   t,
   lang,
@@ -463,13 +686,12 @@ export function CustomerDetails({
   version,
   openTask,
   sync,
-}: Actions & {
-  client: Client;
-  tasks: Task[];
-  version: number;
-  openTask: (k: Task) => void;
-  sync: boolean;
-}) {
+}: Actions &
+  ClientTasksProps & {
+    client: Client;
+    version: number;
+    sync: boolean;
+  }) {
   const [thread, set] = useState<Comment[]>([]),
     [text, type] = useState(""),
     [error, fail] = useState("");
@@ -489,26 +711,7 @@ export function CustomerDetails({
   }, [c.id, version]);
   return (
     <>
-      <section className="card details">
-        <h2>{t("Zadania", "Tasks", "Tareas", "Aufgaben", "Sarcini")}</h2>
-        {tasks.map((k) => (
-          <button
-            className="split taskRow"
-            key={k.id}
-            onClick={() => openTask(k)}
-          >
-            <strong>
-              {k.title}
-              <small>{dayLabel(k.due, lang)}</small>
-            </strong>
-            <span className="row">
-              <i style={{ background: colors[k.status] }} />
-              {statusLabels(t)[k.status]}
-            </span>
-          </button>
-        ))}
-        {!tasks.length && <p>{empty(t)}</p>}
-      </section>
+      <ClientTasks key={c.id} {...{ tasks, t, lang, openTask }} />
       <section className="card details">
         <h2>
           {t(
@@ -525,6 +728,19 @@ export function CustomerDetails({
           {c.email}
         </a>
         <p>{languages[c.lang as Lang]}</p>
+        {user.role !== "client" && (
+          <div className="row account-manager">
+            <UserRoundCheck size={16} />
+            {t(
+              "Opiekun",
+              "Manager",
+              "Responsable",
+              "Betreuer",
+              "Responsabil",
+            )}{" "}
+            · {data.users.find((u) => u.email === c.manager)?.name || "—"}
+          </div>
+        )}
         {sync && (
           <button
             disabled={busy}

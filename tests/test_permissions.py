@@ -194,6 +194,42 @@ def test_seo_workspace(browser):
     assert browser.delete(item+"?revision=1").status_code==409
     assert browser.delete(item+"?revision=2").status_code==200
 
+@pytest.mark.parametrize("kind,stages", [
+    ("content", [0, 1, 2, 3, 4, 0, 1, 2, 0, 9, 11, 11]),
+    ("backlinks", [0, 1, 2, 3, 1, 5, 1, 8, 8, 9, 3]),
+])
+def test_legacy_seo_stages(browser, kind, stages):
+    from server.projects import content
+    from server.seo import backlinks
+
+    login(browser, "radek")
+    overview = "/api/seo/" + kind
+    articles = kind == "content"
+    details = "/api/projects/1/content" if articles else overview + "/1"
+    table = content if articles else backlinks
+    fields = dict(title="Article") if articles else dict(
+        source="https://partner.example/post", target="https://nordichome.pl/",
+        rel="follow", anchor="A", budget=3000, cost=1500)
+    with db.engine.begin() as conn:
+        for old in range(len(stages)):
+            conn.execute(table.insert().values(id=old + 1, client=1, status=old, **fields))
+    for old, stage in enumerate(stages):
+        assert browser.get(f"{details}/{old + 1}").json()["status"] == stage
+    counts = {str(s): stages.count(s) for s in set(stages)}
+    assert len(counts) == 7
+    for stage in set(stages):
+        result = browser.get(f"{overview}?status={stage}&company=Adamczyk.TOP").json()
+        assert result["counts"] == counts
+        assert {r["id"] for r in result["rows"]} == {
+            i + 1 for i, mapped in enumerate(stages) if mapped == stage}
+        assert all(r["status"] == stage for r in result["rows"])
+        if articles:
+            plan = browser.get(f"/api/projects/1/list/content?status={stage}").json()
+            assert plan["total"] == stages.count(stage)
+            assert all(r["status"] == stage for r in plan["rows"])
+        else:
+            assert result["remaining"] == stages.count(stage) * 1500
+
 def test_task_groups_and_checklists(browser):
     login(browser,"radek")
     batch=dict(client=1,category="start",owner="radek@example.com",due="2027-01-15",
@@ -215,6 +251,11 @@ def test_task_groups_and_checklists(browser):
     assert row()["title"]=="Audyt"
     assert browser.post("/api/tasks",json={**row(),"status":2}).status_code==200
     assert row()["doneChecks"]==1 and row()["category"]=="cycle"
+    change = dict(category="start", revision=row()["planRevision"])
+    assert browser.post("/api/tasks",json={**row(),"plan":change}).status_code==200
+    assert row()["category"]=="start" and row()["doneChecks"]==row()["totalChecks"]==1
+    assert browser.get(path).json()["checks"]==plan["checks"]
+    assert browser.post("/api/tasks",json={**row(),"plan":change}).status_code==409
     browser.put("/api/users/companies",json={"email":"anna@example.com","companies":["3mindset"]})
     assert browser.post("/api/task-batch",json={**batch,"owner":"anna@example.com"}).status_code==422
     login(browser,"anna")
@@ -364,3 +405,68 @@ def test_google(browser,monkeypatch):
     assert login(browser,"token").status_code==200
     claims["sub"]="other"
     assert login(browser,"token").status_code==403
+
+
+def test_manager_and_onboarding(browser):
+    login(browser,"radek")
+    def workspace():
+        return browser.get("/api/workspace").json()
+    account = dict(workspace()["clients"][0], manager="anna@example.com",
+                   cms="Shoper", technologies="PHP, GA4", onboarding="2027-01-30")
+    for _ in range(2):
+        assert browser.post("/api/clients",json=account).json()==1
+    tasks = [r for r in workspace()["tasks"] if r["category"]=="start"]
+    assert len(tasks)==4 and sum(r["totalChecks"] for r in tasks)==40
+    assert all(r["owner"]==account["manager"] for r in tasks)
+    task = dict(title="Auto",client=1,due="2027-01-01",status=1)
+    key = browser.post("/api/tasks",json=task).json()
+    def owner():
+        return next(r["owner"] for r in workspace()["tasks"] if r["id"]==key)
+    assert owner()==account["manager"]
+    browser.post("/api/tasks",json=dict(task,id=key,owner="radek@example.com"))
+    browser.post("/api/tasks",json=dict(task,id=key,status=2))
+    assert owner()=="radek@example.com"
+    browser.put("/api/users/companies",json={"email":account["manager"],"companies":["3mindset"]})
+    assert workspace()["clients"][0]["manager"] is None
+    assert browser.post("/api/clients",json=account).status_code==422
+    login(browser,"julia")
+    c=workspace()["clients"][0]
+    assert "manager" not in c and c["cms"]=="Shoper" and c["technologies"]=="PHP, GA4"
+
+
+def test_link_budget_across_pages_and_scopes(browser):
+    login(browser,"radek")
+    path="/api/seo/backlinks"
+    link=dict(portal="Portal",platform="WhitePress",rel="follow",target="/",status=0,period="2027-01")
+    for i in range(26):
+        assert browser.post(path+"/1",json=dict(link,budget=10001,cost=9900)).status_code==200
+    browser.post(path+"/1",json=dict(link,cost=300))
+    browser.post(path+"/1",json=dict(link,budget=0,cost=100))
+    browser.post(path+"/1",json=dict(link,period="2027-02",budget=501))
+    browser.post(path+"/2",json=dict(link,budget=13000))
+    result=browser.get(path+"?cid=1&period=2027-01").json()
+    assert len(result["rows"])==25 and result["remaining"]==26*101-100
+    assert [r["remaining"] for r in result["rows"][:3]]==[-100,None,101]
+    assert browser.get(path+"?cid=1&period=2027-02").json()["remaining"]==501
+    assert browser.get(path+"?status=2").json()["remaining"]==0
+    assert browser.post(path+"/2",json=dict(link,status=2)).status_code==422
+    browser.put("/api/users/companies",json={"email":"anna@example.com","companies":["3mindset"]})
+    login(browser,"anna")
+    assert browser.get(path).json()["remaining"]==13000
+
+
+def test_measurements_are_separate_from_google_and_scoped(browser):
+    login(browser,"radek")
+    path="/api/projects/1/analytics"
+    data=dict(day="2027-01-02",metrics=dict(ctr=1.5,ah3=5,mentions=0))
+    key=browser.post(path,json=data).json()
+    assert browser.post(path,json=data).status_code==409
+    assert browser.post(path,json=dict(data,metrics={"unknown":1})).status_code==422
+    row=browser.get(path).json()[0]
+    assert row["metrics"]==data["metrics"]
+    assert browser.get("/api/projects/2/analytics").json()==[]
+    assert browser.put(f"{path}/{key}",json=row).json()==2
+    assert browser.put(f"{path}/{key}",json=row).status_code==409
+    login(browser,"julia")
+    assert browser.get(path).status_code==403
+    assert browser.delete(f"{path}/{key}?revision=2").status_code==403

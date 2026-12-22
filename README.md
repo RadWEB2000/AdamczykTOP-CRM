@@ -32,6 +32,20 @@ Przy pracy nad frontendem pozostaw serwer FastAPI na porcie 8000 i w drugim term
 - Język interfejsu zmienia się w ustawieniach i zapisuje lokalnie w przeglądarce. Język kontaktu wybiera się w formularzu klienta. Treści wpisane przez użytkowników są wyświetlane w oryginale.
 - Ctrl+K otwiera wyszukiwanie. Kliknięcie karty wskaźnika zmienia wykres. W Kanbanie przeciągnij kartę do innej kolumny lub zmień jej status w edytorze. Baza wiedzy obsługuje foldery, strony Markdown i podgląd formatowania.
 
+## Opiekun, technologie i onboarding
+
+W formularzu klienta wybierz **Opiekuna klienta** spośród osób mających dostęp do firmy. Nowy klient domyślnie otrzymuje jako opiekuna osobę, która go dodaje. Zadania trafiają do opiekuna lub, przy braku opiekuna, do osoby tworzącej zadanie. Można je ręcznie przydzielić komuś innemu. Zmiana opiekuna pozostawia przypisania wcześniejszych zadań. Odebranie dostępu do firmy usuwa daną osobę z pola opiekuna.
+
+Wpisz CMS i technologie oddzielone przecinkami. Ikony z podpisami są widoczne na karcie projektu także dla klienta. Dane uzupełnia zespół.
+
+Opcja **Dodaj brakujące zadania startowe** i wybrany termin tworzą cztery zadania z 40 punktami obejmującymi organizację współpracy, narzędzia Google, pozostałe narzędzia oraz audyty i analizy. Ponowne użycie pomija istniejące zadania startowe o tych samych tytułach. W szczegółach zadania rozwiń status punktu, aby dodać datę, link i komentarz. Zapisz zmiany przyciskiem **Zapisz**. Treść listy kontrolnej i czas pracy są wewnętrzne. Postęp zadań startowych na karcie klienta zależy od statusów czterech zadań.
+
+## Wersja panelu i lista zmian
+
+Numer wersji na dole menu otwiera listę zmian. Czerwona kropka znika po otwarciu listy i wraca po wczytaniu nowego wydania. Przeglądarka zapamiętuje odczyt osobno dla każdego konta i synchronizuje go między kartami.
+
+Przy wydaniu nowej wersji dodaj wpis na początku tablicy `releases` w `src/releases.tsx`. Podaj nowy numer, datę i zmiany w językach panelu. Pierwszy wpis określa wersję w menu. Opisy funkcji wewnętrznych pokazuj tylko zespołowi.
+
 ## Kanban
 
 Kolejność etapów to **Zaplanowane → Do zlecenia → W trakcie → Do akceptacji → Do poprawy → Zrealizowane → Zamknięte**. Każdą kartę można przenieść bezpośrednio do wybranej kolumny. W formularzu zadania dostępna jest ta sama lista statusów. Przyciski w kolumnie tworzą zadanie na danym etapie.
@@ -40,9 +54,13 @@ Strzałki przy filtrach przewijają tablicę w poziomie. Możesz też przesuwać
 
 Zrealizowane i zamknięte zadania wliczają się do postępu klienta. Oba statusy są pomijane na liście otwartych zadań i w przypomnieniach. Zaznaczenie pola przy zadaniu na pulpicie oznacza je jako zrealizowane. Poprzednie statusy „Do zrobienia” i „Ukończone” zachowują swoje identyfikatory jako „Zaplanowane” i „Zrealizowane”.
 
+Na karcie klienta w sekcji **Zadania** zespół i klient widzą postęp zadań **Startowych** za cały okres współpracy oraz **Pakietu miesięcznego** według terminu zadania. Domyślnie wybrany jest bieżący miesiąc. Można też wybrać inny miesiąc, w którym są zadania pakietowe. Kliknij podsumowanie, aby zobaczyć zadania z danej grupy, a następnie **Pokaż wszystkie**, aby wrócić do pełnej listy.
+
+Zespół ustawia **Kategorię** w formularzu zadania. Starsze zadania bez kategorii są traktowane jako **Bieżące**. Podobnie jak **Dodatkowe** pozostają na liście i na wykresie statusów, ale nie wpływają na te dwa podsumowania.
+
 ## Czas pracy
 
-Administrator i pracownicy mogą uruchomić licznik na karcie Kanbanu lub w szczegółach zapisanego zadania. Na karcie widnieje łączny czas zespołu. Górny pasek pokazuje czas Twojej bieżącej sesji i pozwala ją zatrzymać z dowolnego widoku. Klienci nie mają dostępu do pomiarów ani historii.
+Administrator i pracownicy uruchamiają licznik po otwarciu zapisanego zadania. Karta na tablicy pokazuje łączny czas pracy zespołu, w tym trwające sesje. Górny pasek pokazuje czas Twojej bieżącej sesji i pozwala ją zatrzymać z dowolnego widoku. Klienci nie mają dostępu do pomiarów ani historii.
 
 Każde konto może mieć jeden aktywny licznik. Uruchomienie kolejnego zapisuje poprzednią sesję. Pomiar trwa po zamknięciu przeglądarki i wylogowaniu. Przeniesienie zadania do „Zrealizowane” lub „Zamknięte” zatrzymuje wszystkie jego liczniki. Usunięcie zadania usuwa również jego historię czasu.
 
@@ -52,8 +70,27 @@ W szczegółach zadania wybierz „Dodaj czas”, aby wpisać minuty lub czas w 
 
 Sekcja SEO w bocznym menu jest przeznaczona dla administratora i pracowników. Uwzględnia firmę wybraną na górnym pasku i uprawnienia zalogowanego użytkownika.
 
+W modułach **Content** i **Linki zewnętrzne** zakładki firm działają tak samo jak na tablicy zadań. Wybór firmy zawęża wyniki i listę klientów w formularzu. Po wybraniu „Wszystkie firmy” klienci są pogrupowani według firmy.
+
+Każdy z tych modułów ma siedem statusów. Filtr „Wszystkie” pokazuje wpisy na każdym etapie. Starsze wpisy są uwzględniane w licznikach i filtrach według poniższych zasad.
+
+| Moduł | Poprzedni status | Obecny status |
+| --- | --- | --- |
+| Content | Pomysł, Brief | Zaplanowane |
+| Content | Zlecono | W pisaniu |
+| Content | Czeka na publikację | Napisane |
+| Content | Do aktualizacji, Do poprawki | Do poprawy |
+| Linki zewnętrzne | Zamówiono, Pisanie tekstu | W realizacji |
+| Linki zewnętrzne | Napisano, Czeka na publikację | Do publikacji |
+| Linki zewnętrzne | Usunięto | Utracone |
+| Oba moduły | Odrzucono | Odrzucone |
+
+Odczyt zachowuje oryginalny status w bazie. Zapis edytowanego wpisu utrwala wybrany status z nowej listy.
+
 - **Content** łączy plany treści klientów w jednej liście. Wybierz klienta, status albo wpisz frazę. Kliknij tytuł, aby edytować treść, lub nazwę klienta, by otworzyć jego plan. W obu widokach pracujesz na tych samych wpisach.
-- **Linki zewnętrzne** służą do ręcznego śledzenia linków przychodzących. Wpisz pełny URL wydawcy oraz docelową podstronę klienta. Możesz określić tekst linku, rel, datę, status i notatki dla zespołu. Statusy aktualizuje zespół. Rejestr nie sprawdza automatycznie publikacji.
+- **Linki zewnętrzne** na karcie klienta i w menu SEO współdzielą dane. Przy planowaniu wystarczy nazwa portalu i docelowa podstrona. Publikacja wymaga URL wydawcy. Zespół może podać platformę, miesiąc, termin, dokument, linkowania, anchor, rel i komentarz. Reszta to budżet pomniejszony o koszt. Pusty koszt oznacza zero, pusty budżet wyłącza pozycję z sumy. Kwoty w formularzu są w PLN, a API używa całkowitych groszy. Suma obejmuje wszystkie strony wyników zgodne z filtrami. Rejestr nie sprawdza automatycznie publikacji.
+- **Analityka** pozwala zespołowi wpisywać pomiary z Google Search Console, Google Analytics, Semrush, Senuto, Ahrefs i Brand24. Jeden wpis obejmuje wszystkie źródła dla wybranego dnia. Kliknij datę, aby uzupełnić dane. Procenty wpisuj w skali 0–100, czas w sekundach. Pomiary ręczne są niezależne od synchronizacji Google i wykresów w przeglądzie.
+- **Plan treści** generuje polski brief i notatkę na podstawie pól oraz etapu publikacji. W **Podstronach** porównasz stan obecny z propozycją i skopiujesz notatkę wdrożeniową. Oba widoki mają liczniki znaków dla metadanych i filtr miesiąca planu niezależny od daty publikacji.
 - **Narzędzia SEO** zawierają orientacyjny podgląd wyniku wyszukiwania z licznikami znaków, usuwanie powtarzających się fraz i sortowanie listy. Dane w tych dwóch narzędziach są robocze i pozostają w widoku do czasu jego zamknięcia. Możesz skopiować wynik. Skróty po prawej są wspólne z kartą wybranego klienta.
 
 ### Generator ofert
@@ -86,7 +123,7 @@ Wyłącznie w trybie demo, zanim dodasz pierwszy link, CRM pokazuje przykładowe
 ## Prawdziwe konta i dane
 
 1. Zatrzymaj demonstrację. Skopiuj `.env.example` do `.env` tylko wtedy, gdy taki plik jeszcze nie istnieje. Ustaw `CRM_DEMO=0` również w środowisku procesu. Zmienne środowiskowe mają pierwszeństwo przed plikiem. Nie udostępniaj trybu demo przez publiczny serwer ani reverse proxy.
-2. Przygotuj pustą bazę PostgreSQL. Podaj jej adres `postgresql+psycopg://...` w `DATABASE_URL`. Przy pierwszym starcie aplikacja tworzy tabele i zakłada konto z `ADMIN_EMAIL`. Zmiana zmiennej nie usuwa poprzedniego administratora. Bez zmiennej DATABASE_URL serwer korzysta z lokalnej bazy `crm.sqlite`.
+2. Przygotuj pustą bazę PostgreSQL. Podaj jej adres `postgresql+psycopg://...` w `DATABASE_URL`. Przy starcie aplikacja dodaje brakujące kolumny profilu i planowania SEO, a przy pierwszym uruchomieniu tworzy tabele i zakłada konto z `ADMIN_EMAIL`. Zmiana zmiennej nie usuwa poprzedniego administratora. Bez zmiennej DATABASE_URL serwer korzysta z lokalnej bazy `crm.sqlite`.
 3. Skonfiguruj klienta OAuth typu Web w Google Cloud z originem HTTPS domeny CRM. Wpisz jego publiczne ID w `GOOGLE_CLIENT_ID`. Backend [weryfikuje token Google](https://developers.google.com/identity/gsi/web/guides/verify-google-id-token), wymaga potwierdzonego adresu oraz zgodności z listą. Po pierwszym logowaniu konto jest powiązane z identyfikatorem Google sub. Sesja wygasa po 12 godzinach. W trybie właściwym cookie wymaga HTTPS.
 4. Włącz Search Console API i Analytics Data API. Ustaw `GOOGLE_APPLICATION_CREDENTIALS` na pełną ścieżkę do pliku JSON konta usługi poza katalogiem aplikacji i poza repozytorium. Daj temu kontu dostęp do odczytu tylko wymaganych usług w Search Console i GA4. Klucza nie wprowadzaj do przeglądarki.
 5. Uruchom serwer za reverse proxy z TLS. Przekazuj ścieżki strony i API do tego samego serwera. Do produkcji przygotuj kopie zapasowe i zarządzanie migracjami schematu.
@@ -117,4 +154,4 @@ Własne narzędzia SEO pozostają na kolejny etap. Za ruch interfejsu odpowiadaj
 npm.cmd test
 ```
 
-Testy API używają pamięciowej bazy SQLite oraz symulowanych odpowiedzi Google. Testy Playwright wymagają uruchomionego demo na 127.0.0.1:8000, oryginalnego zestawu przykładowych klientów i zainstalowanego Chrome. Tworzą i usuwają próbne zadanie oraz stronę bazy wiedzy. Zrzuty ekranu trafiają do `test-results`.
+Testy API używają pamięciowej bazy SQLite oraz symulowanych odpowiedzi Google. Testy Playwright wymagają osobnego demo na 127.0.0.1:8000 (lub pod adresem z CRM_TEST_URL), oryginalnego zestawu przykładowych klientów i zainstalowanego Chrome. Tworzą i usuwają próbne zadanie oraz stronę bazy wiedzy. Zrzuty ekranu trafiają do `test-results`.

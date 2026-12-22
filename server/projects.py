@@ -2,7 +2,7 @@
 import re
 import time
 from datetime import date, timedelta
-from typing import Literal
+from typing import Annotated, Literal
 from urllib.parse import quote
 
 from fastapi import APIRouter, Depends, HTTPException, Query
@@ -11,20 +11,28 @@ from sqlalchemy import (Column, Date, Float, ForeignKey, Integer, JSON, String,
                         Table, UniqueConstraint, func, or_, select)
 
 from . import db
+from .seo_stages import CONTENT_ALIASES, stage_column, stage_id
 
 content = Table("content", db.meta,
     Column("id", Integer, primary_key=True),
     Column("client", Integer, ForeignKey("clients.id"), index=True),
     Column("title", String), Column("keyword", String), Column("deadline", Date),
     Column("status", Integer), Column("target", String), Column("document", String),
-    Column("body", String), Column("revision", Integer, nullable=False, default=1))
+    Column("body", String), Column("brief", JSON), Column("revision", Integer, nullable=False, default=1))
 
 urls = Table("project_urls", db.meta,
     Column("id", Integer, primary_key=True),
     Column("client", Integer, ForeignKey("clients.id"), index=True),
-    Column("url", String), Column("items", JSON),
+    Column("url", String), Column("items", JSON), Column("optimization", JSON),
     Column("revision", Integer, nullable=False, default=1),
     UniqueConstraint("client", "url"))
+
+measurements = Table("measurements", db.meta,
+    Column("id", Integer, primary_key=True),
+    Column("client", Integer, ForeignKey("clients.id"), nullable=False),
+    Column("day", Date, nullable=False), Column("metrics", JSON, nullable=False),
+    Column("revision", Integer, nullable=False, default=1),
+    UniqueConstraint("client", "day"), sqlite_autoincrement=True)
 
 notes = Table("url_comments", db.meta,
     Column("id", Integer, primary_key=True),
@@ -91,11 +99,39 @@ class SEOReport(Form):
         return dict(month=self.month, url=url)
 
 
+Metric = Literal[
+    "clicks", "impressions", "ctr", "position", "excluded", "indexed",
+    "authority", "traffic", "share", "semKeywords", "semDomains", "semLinks", "mentionsAI", "citationsAI",
+    "users", "newUsers", "returning", "engagement", "engagedSessions", "events", "perSession",
+    "sen3", "sen10", "sen50", "ah3", "ah10", "ah20", "ah50", "ahBeyond", "dr", "ahKeywords",
+    "ahLinks", "ahDomains", "ai", "overviews", "chatgpt", "gemini", "mentions", "reach"]
+
+class Measurement(Form):
+    day: date
+    metrics: dict[Metric, Annotated[float, Field(ge=0, allow_inf_nan=False)]] = Field(min_length=1)
+    revision: int = Field(default=1, ge=1)
+
+Period = Annotated[str, Field(pattern=r"^$|^[1-9][0-9]{3}-(0[1-9]|1[0-2])$")]
+Detail = Annotated[str, Field(max_length=10000)]
+
+class Brief(Form):
+    period: Period = ""
+    kind: Detail = ""
+    length: Detail = ""
+    secondary: Detail = ""
+    headings: Detail = ""
+    internal: Detail = ""
+    image: Detail = ""
+    metaTitle: Detail = ""
+    metaDescription: Detail = ""
+    comment: Detail = ""
+
 class Article(Form):
     title: str = Field(min_length=1, max_length=300)
     keyword: str = Field("", max_length=300)
     deadline: date | None = None
-    status: int = Field(ge=0, le=4)
+    status: int = Field(ge=0, le=11)
+    brief: Brief | None = None
     target: str = ""
     document: str = ""
     body: str = Field("", max_length=200000)
@@ -103,11 +139,20 @@ class Article(Form):
 
 class Item(Form):
     label: str = Field(min_length=1, max_length=180)
+    current: Detail = ""
     detail: str = Field("", max_length=10000)
     done: bool = False
 
+class Optimization(Form):
+    period: Period = ""
+    status: int = Field(0, ge=0, le=8)
+    rewrite: bool = False
+    redirect: Detail = ""
+    instruction: Detail = ""
+
 class Page(Form):
     url: str
+    optimization: Optimization | None = None
     items: list[Item] = Field(max_length=100)
     revision: int
 
@@ -154,6 +199,32 @@ def update(conn, table, cid, item, data):
 
 def router(require, staff, check):
     routes = APIRouter(prefix="/api/projects/{cid}")
+
+    @routes.get("/analytics")
+    def analytics(cid: int, user=Depends(staff)):
+        with db.engine.connect() as conn:
+            check(conn, user, cid)
+            return [dict(row) for row in conn.execute(select(measurements).where(
+                measurements.c.client == cid).order_by(measurements.c.day.desc())).mappings()]
+
+    @routes.post("/analytics")
+    @routes.put("/analytics/{item}")
+    def measure(cid: int, data: Measurement, item: int | None = None, user=Depends(staff)):
+        with db.engine.begin() as conn:
+            check(conn, user, cid)
+            if item is not None:
+                return update(conn, measurements, cid, item, data.model_dump())
+            return conn.execute(measurements.insert().values(
+                client=cid, **data.model_dump(exclude={"revision"}))).inserted_primary_key[0]
+
+    @routes.delete("/analytics/{item}")
+    def delete_measure(cid: int, item: int, revision: int, user=Depends(staff)):
+        with db.engine.begin() as conn:
+            check(conn, user, cid)
+            c = measurements.c
+            if not conn.execute(measurements.delete().where(
+                    c.client == cid, c.id == item, c.revision == revision)).rowcount:
+                raise HTTPException(409)
 
     @routes.get("/reports")
     def list_reports(cid: int, user=Depends(require)):
@@ -220,26 +291,35 @@ def router(require, staff, check):
 
     @routes.get("/list/{kind}")
     def listing(cid: int, kind: Literal["content", "urls"], q: str = Query("", max_length=300),
-                page: int = Query(1, ge=1), status: int = Query(-1, ge=-1, le=4),
-                user=Depends(require)):
+                page: int = Query(1, ge=1), status: int = Query(-1, ge=-1, le=11),
+                period: Period = "", user=Depends(require)):
         with db.engine.connect() as conn:
             check(conn, user, cid)
             if kind == "content":
                 c = content.c
-                query = select(c.id, c.title, c.status, c.keyword, c.deadline, c.target, c.revision)
+                stage = stage_column(c.status, CONTENT_ALIASES)
+                query = select(c.id, c.title, stage, c.keyword, c.deadline, c.target, c.revision,
+                               c.brief["period"].as_string().label("period"), c.brief["kind"].as_string().label("kind"))
                 if status >= 0:
-                    query = query.where(c.status == status)
+                    query = query.where(stage == stage_id(status, CONTENT_ALIASES))
                 if q:
                     query = query.where(or_(*(col.icontains(q, autoescape=True)
                                               for col in (c.title, c.keyword, c.target))))
                 order = (c.deadline.asc().nulls_last(), c.id.desc())
             else:
                 c = urls.c
-                query = select(c.id, c.url, c["items"], c.revision)
+                stage = func.coalesce(c.optimization["status"].as_integer(), 0)
+                query = select(c.id, c.url, c["items"], c.revision, stage.label("status"),
+                               c.optimization["period"].as_string().label("period"))
+                if status >= 0:
+                    query = query.where(stage == status)
                 if q:
                     query = query.where(c.url.icontains(q, autoescape=True))
                 order = (c.id.desc(),)
             query = query.where(c.client == cid)
+            if period:
+                details = c.brief if kind == "content" else c.optimization
+                query = query.where(details["period"].as_string() == period)
             total = conn.scalar(select(func.count()).select_from(query.subquery()))
             stmt = query.order_by(*order).limit(25).offset((page-1)*25)
             rows = [dict(r) for r in conn.execute(stmt).mappings()]
@@ -258,6 +338,8 @@ def router(require, staff, check):
             check(conn, user, cid)
             table = content if kind == "content" else urls
             result = dict(lookup(conn, table, cid, item))
+            if kind == "content":
+                result["status"] = stage_id(result["status"], CONTENT_ALIASES)
             if kind == "urls":
                 query = select(notes).where(notes.c.page == item).order_by(notes.c.id.desc())
                 result["comments"] = [dict(r) for r in conn.execute(query).mappings()]
@@ -268,12 +350,14 @@ def router(require, staff, check):
     def write_content(cid: int, data: Article, item: int | None = None, user=Depends(staff)):
         with db.engine.begin() as conn:
             project = check(conn, user, cid)
+            data.status = stage_id(data.status, CONTENT_ALIASES)
             if data.target:
                 data.target = normalize(data.target, project.domain)
             if data.document:
                 data.document = normalize(data.document)
             if item is not None:
-                return update(conn, content, cid, item, data.model_dump())
+                return update(conn, content, cid, item, data.model_dump(
+                    exclude={"brief"} if data.brief is None else set()))
             return conn.execute(content.insert().values(client=cid, **data.model_dump(
                 exclude={"revision"}))).inserted_primary_key[0]
 
@@ -295,7 +379,7 @@ def router(require, staff, check):
         with db.engine.begin() as conn:
             project = check(conn, user, cid)
             data.url = normalize(data.url, project.domain)
-            return update(conn, urls, cid, item, data.model_dump())
+            return update(conn, urls, cid, item, data.model_dump(exclude_none=True))
 
     @routes.post("/urls/{item}/comments")
     def comment(cid: int, item: int, data: Note, user=Depends(require)):
