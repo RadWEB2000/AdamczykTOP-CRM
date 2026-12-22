@@ -56,6 +56,15 @@ Sekcja SEO w bocznym menu jest przeznaczona dla administratora i pracowników. U
 - **Linki zewnętrzne** służą do ręcznego śledzenia linków przychodzących. Wpisz pełny URL wydawcy oraz docelową podstronę klienta. Możesz określić tekst linku, rel, datę, status i notatki dla zespołu. Statusy aktualizuje zespół. Rejestr nie sprawdza automatycznie publikacji.
 - **Narzędzia SEO** zawierają orientacyjny podgląd wyniku wyszukiwania z licznikami znaków, usuwanie powtarzających się fraz i sortowanie listy. Dane w tych dwóch narzędziach są robocze i pozostają w widoku do czasu jego zamknięcia. Możesz skopiować wynik. Skróty po prawej są wspólne z kartą wybranego klienta.
 
+### Generator ofert
+
+Wybierz **SEO → Generator ofert** (`/#offers`). Administrator i pracownicy widzą oferty przypisanych firm. Filtr na górnym pasku zawęża listę klientów i zapisanych ofert. Wybierz klienta z CRM albo wpisz odbiorcę i domenę ręcznie. Generator zachowuje kopię tych danych na potrzeby oferty. Zapisanie oferty nie tworzy klienta w bazie i nie udostępnia jej odbiorcy.
+
+- Wybierz walutę (PLN, EUR lub USD) i termin ważności. Domyślnie jest to 14 dni. Zmiana waluty nie przelicza kursów.
+- Dodaj usługi z listy albo własne pozycje, określ ilość, cenę jednostkową netto i sposób rozliczenia. Podgląd osobno sumuje opłaty jednorazowe i miesięczne. Możesz dopisać warunki współpracy.
+- **Zapisz** utrwala ofertę. W **Zapisane** wyszukaj ją po tytule, nazwie lub domenie. Możesz ją poprawić, usunąć albo użyć **Utwórz kopię** i zapisać osobną wersję.
+- **Drukuj / PDF** otwiera okno drukowania z samą ofertą. Wybierz zapis do PDF i wyłącz nagłówki i stopki przeglądarki. Wydruk korzysta z bieżącego języka interfejsu. Wpisane treści pozostają w języku autora.
+
 ## Karta klienta
 
 - **Przegląd** zawiera dwa niezależne wykresy. W Google Search Console można wybierać kliknięcia, wyświetlenia, CTR i pozycję. W GA4 dostępne są sesje i kluczowe zdarzenia. Kliknij kafelki, aby przełączyć serie. Każda ma własną skalę. Mniejsza liczba pozycji jest wyżej. Przy trzech lub czterech seriach wartości odczytasz po wskazaniu dnia albo po ustawieniu fokusu na wykresie i naciśnięciu strzałki. Procent pod każdą wartością porównuje wynik z poprzednim okresem.

@@ -34,6 +34,7 @@ type Props = {
   company: string;
   companies: string[];
   brand: ReactNode;
+  leaveOffer: { current: (() => boolean) | null };
 };
 type Line = {
   service: string;
@@ -267,6 +268,7 @@ export function Offers({
   t,
   lang,
   brand,
+  leaveOffer,
 }: Props) {
   const initial = () => blank(company || companies[0], t);
   const [draft, set] = useState<Draft>(initial),
@@ -292,9 +294,13 @@ export function Offers({
       e.preventDefault();
       e.returnValue = true;
     }
+    leaveOffer.current = canReplace;
     window.addEventListener("beforeunload", warn);
-    return () => window.removeEventListener("beforeunload", warn);
-  }, [dirty]);
+    return () => {
+      leaveOffer.current = null;
+      window.removeEventListener("beforeunload", warn);
+    };
+  }, [dirty, lang, leaveOffer]);
   function replace(next: Draft) {
     set(next);
     mark(false);
@@ -771,7 +777,7 @@ export function Offers({
           <article className="card offer-sheet">
             <div className="split offer-head">
               {brand}
-              <span>{d.company}</span>
+              {d.company !== "Adamczyk.TOP" && <span>{d.company}</span>}
             </div>
             <div className="offer-hero">
               <h2>{d.title}</h2>

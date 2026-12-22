@@ -234,6 +234,7 @@ function CRM({
     external = user.role === "client";
   const [data, store] = useState<Workspace>(),
     [report, showReport] = useState<Report>();
+  const leaveOffer = useRef<(() => boolean) | null>(null);
   const companyKey = "crm.company." + user.email;
   const [boardClient, setBoardClient] = useState(0);
   const [gscMetrics, setGscMetrics] = useState([0, 1]);
@@ -308,6 +309,7 @@ function CRM({
   );
   const firmLabel = t("Firma", "Company", "Empresa", "Firma", "Companie");
   function switchCompany(next: string) {
+    if (next !== company && leaveOffer.current && !leaveOffer.current()) return;
     if (next !== company) setBoardClient(0);
     scope(next);
     localStorage.setItem(companyKey, next);
@@ -494,6 +496,14 @@ function CRM({
   }, [notice]);
   useEffect(() => {
     const hash = () => {
+      if (
+        location.hash !== "#offers" &&
+        leaveOffer.current &&
+        !leaveOffer.current()
+      ) {
+        history.replaceState(null, "", "#offers");
+        return;
+      }
       go(location.hash.slice(1) || "home");
       open();
       window.scrollTo(0, 0);
@@ -774,7 +784,7 @@ function CRM({
           {page === "offers" ? (
             <Offers
               key={filter}
-              {...{ t, lang, projects, companies }}
+              {...{ t, lang, projects, companies, leaveOffer }}
               company={filter}
               brand={<Brand />}
             />

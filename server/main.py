@@ -20,7 +20,7 @@ from .db import (engine, init, admin, demo, google_id, companies, clients, users
 from .google_data import fetch
 from .projects import router as project_router
 from .seo import router as seo_router
-from . import tracking, offers
+from . import tracking, offers, task_plans
 
 @asynccontextmanager
 async def lifespan(app):
@@ -205,8 +205,8 @@ class Client(Form):
     gsc:str=Field("",max_length=300)
     ga:str=Field("",pattern="^[0-9]{0,20}$")
 
-def save(db,table,data):
-    fields=data.model_dump(exclude={"id"})
+def save(db,table,data,exclude=frozenset()):
+    fields=data.model_dump(exclude={"id"} | exclude)
     if data.id is None:
         return db.execute(table.insert().values(**fields)).inserted_primary_key[0]
     if not db.execute(table.update().where(table.c.id==data.id).values(**fields)).rowcount:
@@ -265,6 +265,32 @@ class Task(Form):
     status:int=Field(ge=0,le=6)
     due:date
     owner:Email
+    plan:task_plans.Plan|None=None
+
+@app.get("/api/tasks/{item}/plan")
+def task_plan(item:int,user=Depends(staff)):
+    with engine.connect() as db:
+        check_task(db,user,item)
+        p = task_plans.c
+        row = db.execute(select(p.checks, p.category, p.revision).where(p.task==item)).mappings().first()
+        if not row:
+            raise HTTPException(404)
+        return dict(row)
+
+@app.post("/api/task-batch")
+def task_batch(data:task_plans.Batch,user=Depends(staff)):
+    with engine.begin() as db:
+        project = check(db,user,data.client)
+        owner = db.execute(select(users).where(users.c.email == data.owner)).mappings().first()
+        if project.company not in assigned(db,owner):
+            raise HTTPException(422)
+        keys = []
+        for item in data.items:
+            key = db.execute(tasks.insert().values(client=data.client, title=item.title, body="",
+                owner=data.owner, status=0, due=data.due)).inserted_primary_key[0]
+            task_plans.store(db,key,task_plans.Plan(category=data.category, checks=item.checks))
+            keys.append(key)
+        return keys
 
 @app.post("/api/tasks")
 def task(data:Task,user=Depends(staff)):
@@ -283,7 +309,10 @@ def task(data:Task,user=Depends(staff)):
             current = db.execute(select(tasks.c.status, tasks.c.client).where(tasks.c.id==data.id)).one()
             if current.client != data.client or (current.status != data.status and data.status in (3,6)):
                 tracking.stop_for_task(db, data.id)
-        return save(db,tasks,data)
+        key = save(db,tasks,data,{"plan"})
+        if data.plan is not None:
+            task_plans.store(db,key,data.plan)
+        return key
 
 class Page(Form):
     id:int|None=None
@@ -306,6 +335,7 @@ def remove(kind:Literal["tasks","pages"],item:int,user=Depends(staff)):
         if kind == "tasks":
             check_task(db,user,item)
             db.execute(tracking.entries.delete().where(tracking.entries.c.task==item))
+            db.execute(task_plans.plans.delete().where(task_plans.c.task==item))
         db.execute(table.delete().where(table.c.id==item))
 
 class Comment(Form):
@@ -325,7 +355,7 @@ def workspace(user=Depends(require)):
         def rows(query):
             return [dict(row) for row in db.execute(query).mappings()]
         projects=select(clients).order_by(clients.c.id)
-        work=select(tasks).order_by(tasks.c.due,tasks.c.id)
+        work=task_plans.workspace_query().order_by(tasks.c.due,tasks.c.id)
         if external:
             projects=projects.where(clients.c.id==user.client)
             work=work.where(tasks.c.client==user.client)

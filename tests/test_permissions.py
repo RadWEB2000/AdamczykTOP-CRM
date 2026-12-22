@@ -194,6 +194,41 @@ def test_seo_workspace(browser):
     assert browser.delete(item+"?revision=1").status_code==409
     assert browser.delete(item+"?revision=2").status_code==200
 
+def test_task_groups_and_checklists(browser):
+    login(browser,"radek")
+    batch=dict(client=1,category="start",owner="radek@example.com",due="2027-01-15",
+               items=[dict(title="Audyt",checks=[dict(label="GSC")]),dict(title="Analiza")])
+    count=len(browser.get("/api/workspace").json()["tasks"])
+    bad={**batch,"items":[batch["items"][0],dict(title=" ")]}
+    assert browser.post("/api/task-batch",json=bad).status_code==422
+    assert len(browser.get("/api/workspace").json()["tasks"])==count
+    first,second=browser.post("/api/task-batch",json=batch).json()
+    path=f"/api/tasks/{first}/plan"
+    def row():
+        return next(t for t in browser.get("/api/workspace").json()["tasks"] if t["id"]==first)
+    assert row()["category"]=="start" and row()["totalChecks"]==1
+    plan=browser.get(path).json()
+    plan["checks"][0]["done"]=True
+    plan["category"]="cycle"
+    assert browser.post("/api/tasks",json={**row(),"plan":plan}).status_code==200
+    assert browser.post("/api/tasks",json={**row(),"plan":plan,"title":"stale"}).status_code==409
+    assert row()["title"]=="Audyt"
+    assert browser.post("/api/tasks",json={**row(),"status":2}).status_code==200
+    assert row()["doneChecks"]==1 and row()["category"]=="cycle"
+    browser.put("/api/users/companies",json={"email":"anna@example.com","companies":["3mindset"]})
+    assert browser.post("/api/task-batch",json={**batch,"owner":"anna@example.com"}).status_code==422
+    login(browser,"anna")
+    assert browser.post("/api/task-batch",json=batch).status_code==403
+    assert browser.get(path).status_code==403
+    login(browser,"julia")
+    assert browser.post("/api/task-batch",json=batch).status_code==403
+    assert browser.get(path).status_code==403
+    assert row()["doneChecks"]==1 and "checks" not in row()
+    login(browser,"radek")
+    assert browser.delete(f"/api/tasks/{first}").status_code==200
+    assert browser.get(path).status_code==404
+    assert browser.delete(f"/api/tasks/{second}").status_code==200
+
 def test_offers(browser):
     path="/api/offers"
     login(browser,"radek")

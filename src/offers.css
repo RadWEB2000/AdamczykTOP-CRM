@@ -232,7 +232,14 @@
     font-size: 17px;
   }
 }
+@page proposal {
+  size: A4;
+  margin: 16mm;
+}
 @media print {
+  body:has(.offer-sheet) {
+    page: proposal;
+  }
   html:has(.offer-sheet),
   body:has(.offer-sheet) {
     background: white !important;
