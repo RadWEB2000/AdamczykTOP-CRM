@@ -2,7 +2,9 @@ export type User = {
   email: string;
   name: string;
   role: "staff" | "admin" | "client";
+  position?: Position | null;
   client: number | null;
+  domains?: number[];
 };
 export type Client = {
   id: number;
@@ -15,6 +17,7 @@ export type Client = {
   gsc: string;
   ga: string;
   manager?: string | null;
+  specialist?: string | null;
   cms?: string;
   technologies?: string;
 };
@@ -38,7 +41,14 @@ export type Doc = {
   folder: string;
   kind: "doc" | "template";
 };
+export type Decision = {
+  approved: boolean;
+  author: string;
+  created: number;
+  note: string;
+};
 export type Comment = {
+  mine?: boolean;
   id: number;
   client: number;
   body: string;
@@ -207,6 +217,47 @@ export function message(t: T, err: unknown) {
       );
   }
 }
+export const positionNames = (t: T) => ({
+  ceo: "CEO",
+  seo: t(
+    "Specjalista SEO",
+    "SEO specialist",
+    "Especialista SEO",
+    "SEO-Spezialist",
+    "Specialist SEO",
+  ),
+  account_manager: t(
+    "Opiekun klienta",
+    "Account manager",
+    "Gestor de cuentas",
+    "Kundenbetreuer",
+    "Responsabil client",
+  ),
+  copywriter: "Copywriter",
+});
+export type Position = keyof ReturnType<typeof positionNames>;
+export const positionLabel = (t: T) =>
+  t(
+    "Rola w zespole",
+    "Team role",
+    "Rol en el equipo",
+    "Teamrolle",
+    "Rol în echipă",
+  );
+export const noPosition = (t: T) =>
+  t(
+    "Nie przypisano",
+    "Unassigned",
+    "Sin asignar",
+    "Nicht zugewiesen",
+    "Nealocat",
+  );
+export function teamMemberName(t: T, user: User) {
+  return user.position
+    ? user.name + " · " + positionNames(t)[user.position]
+    : user.name;
+}
+
 export function roleName(t: T, r: string) {
   return r === "admin"
     ? "Administrator"

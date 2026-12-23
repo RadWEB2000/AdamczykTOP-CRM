@@ -45,7 +45,7 @@ test("content plan: compose, change status, filter and remove", async ({
   await page.locator("input[name=target]").fill("/blog");
   await page.locator("textarea[name=body]").fill("Treść testowa");
   await page.locator("dialog .submit .primary").click();
-  await page.getByText(title).click();
+  await page.locator(".record").filter({ hasText: title }).click();
   await expect(page.locator("textarea[name=body]")).toHaveValue(
     "Treść testowa",
   );

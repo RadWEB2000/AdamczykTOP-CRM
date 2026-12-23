@@ -72,7 +72,7 @@ def router(staff, assigned, check):
                 conditions.append(c.client == cid)
             if kind == "content":
                 search = [c.title, c.keyword, c.target]
-                fields = [c.title, c.keyword, c.brief["kind"].as_string().label("kind")]
+                fields = [c.title, c.decision, c.keyword, c.brief["kind"].as_string().label("kind")]
                 month = c.brief["period"].as_string()
             else:
                 search = [c.source, c.anchor, c.target, c.portal, c.platform]

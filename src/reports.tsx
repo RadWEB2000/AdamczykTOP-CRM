@@ -134,7 +134,7 @@ function SampleReport({
         >
           <ChevronRight size={17} />
         </button>
-        <b>Adamczyk.TOP</b>
+        <b>{client.company}</b>
       </div>
     </div>
   );

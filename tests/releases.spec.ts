@@ -48,10 +48,9 @@ test("release marker follows the current version and account across tabs", async
   await page.setViewportSize({ width: 390, height: 700 });
   await page.reload();
   await page.getByRole("button", { name: "Menu", exact: true }).click();
-  await expect(dot).toBeInViewport();
-  await button.click();
-  await expect(page.locator(".changelog")).toBeVisible();
-  await expect(page.locator(".changelog")).not.toContainText("budżetu");
+  await expect(page.locator(".domain-nav")).toBeInViewport();
+  await expect(button).toHaveCount(0);
+  await expect(page.locator(".changelog")).toHaveCount(0);
   await page.screenshot({
     path: "test-results/release-mobile.png",
     animations: "disabled",

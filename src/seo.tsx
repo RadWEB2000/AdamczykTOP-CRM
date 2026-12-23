@@ -67,6 +67,7 @@ type Backlink = Placement & {
   status: number;
 };
 type Row = Placement & {
+  decision?: import("./model").Decision;
   kind?: string;
   id: number;
   client: number;
@@ -675,7 +676,17 @@ export function SeoList({
                         r.deadline.slice(0, 4)
                       : "—"}
                   </small>
-                  <b className={"stage s" + stage?.color}>{stage?.name}</b>
+                  <b className={"stage s" + stage?.color}>
+                    {r.decision?.approved && r.status === 2
+                      ? t(
+                          "Zaakceptowano",
+                          "Approved",
+                          "Aprobado",
+                          "Freigegeben",
+                          "Aprobat",
+                        )
+                      : stage?.name}
+                  </b>
                   {links && r.source ? (
                     <a
                       className="circle"

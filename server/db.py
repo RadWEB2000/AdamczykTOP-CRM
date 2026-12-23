@@ -19,37 +19,47 @@ clients = Table("clients", meta,
     C("id", I, primary_key=True), C("name", S), C("domain", S, unique=True),
     C("company", S, index=True), C("contact", S), C("email", S), C("lang", S),
     C("gsc", S, default=""), C("ga", S, default=""),
-    C("manager", S), C("cms", S), C("technologies", S))
+    C("manager", S), C("specialist", S), C("cms", S), C("technologies", S))
 users = Table("users", meta, C("email", S, primary_key=True), C("name", S),
-    C("role", S), C("client", I, FK("clients.id")), C("subject", S, unique=True))
+    C("role", S), C("position", S), C("client", I, FK("clients.id")), C("subject", S, unique=True))
 memberships = Table("memberships", meta,
     C("email", S, FK("users.email"), primary_key=True),
     C("company", S, primary_key=True))
+domains = Table("account_domains", meta,
+    C("email", S, FK("users.email"), primary_key=True),
+    C("client", I, FK("clients.id"), primary_key=True))
 sessions = Table("sessions", meta, C("token", S, primary_key=True),
     C("email", S, FK("users.email"), index=True), C("expires", Float))
 tasks = Table("tasks", meta, C("id", I, primary_key=True), C("client", I, FK("clients.id")),
     C("title", S), C("body", S), C("status", I), C("due", Date), C("owner", S))
 Index("task_scope", tasks.c.client, tasks.c.status, tasks.c.due)
 comments = Table("comments", meta, C("id", I, primary_key=True),
-    C("client", I, FK("clients.id"), index=True), C("author", S), C("body", S), C("created", Float))
+    C("client", I, FK("clients.id"), index=True), C("author", S), C("body", S), C("created", Float), C("sender", S), C("channel", S))
 pages = Table("pages", meta, C("id", I, primary_key=True), C("title", S),
     C("body", S), C("kind", S), C("folder", S))
+knowledge = Table("client_knowledge", meta,
+    C("id", I, primary_key=True), C("client", I, FK("clients.id"), nullable=False, index=True),
+    C("folder", S, nullable=False), C("title", S, nullable=False), C("body", S, nullable=False),
+    C("revision", I, nullable=False, default=1), sqlite_autoincrement=True)
 daily = Table("daily", meta, C("client", I, FK("clients.id"), primary_key=True),
     C("day", Date, primary_key=True, index=True), C("clicks", I), C("impressions", I),
     C("position", Float), C("sessions", I), C("events", Float))
 
 def demo_site(i):
-    return dict(manager=admin, cms=["WordPress","Shopify","PrestaShop"][i%3],
+    return dict(manager=admin, specialist="anna@example.com", cms=["WordPress","Shopify","PrestaShop"][i%3],
                 technologies=["WooCommerce, PHP, GA4", "Liquid, GA4", "PHP, MySQL, GTM"][i%3])
 
 def init():
+    new_demo_library = demo and not inspect(engine).has_table(knowledge.name)
     meta.create_all(engine)
     with engine.begin() as db:
         # create_all does not extend existing SQLite or PostgreSQL tables.
         for name, additions in {
-            "clients": ["manager", "cms", "technologies"],
+            "users": ["position"],
+            "clients": ["manager", "cms", "technologies", "specialist"],
+            "comments": ["sender", "channel"],
             "project_urls": ["optimization"],
-            "content": ["brief"],
+            "content": ["brief", "decision"],
             "backlinks": ["period", "portal", "platform", "document", "linking", "budget", "cost"],
         }.items():
             if name not in meta.tables:
@@ -59,15 +69,45 @@ def init():
                 if key not in existing:
                     column = CreateColumn(meta.tables[name].c[key]).compile(dialect=db.dialect)
                     db.exec_driver_sql(f"ALTER TABLE {name} ADD COLUMN {column}")
+            if demo and name == "users" and "position" not in existing:
+                db.execute(users.update().where(users.c.email == admin, users.c.role == "admin")
+                           .values(position="ceo"))
+                db.execute(users.update().where(users.c.email == "anna@example.com",
+                           users.c.role == "staff").values(position="seo"))
+            if demo and name == "clients" and "specialist" not in existing:
+                db.execute(clients.update().where(clients.c.id == 1, clients.c.domain == "nordichome.pl",
+                    clients.c.company.in_(select(memberships.c.company).where(
+                        memberships.c.email == "anna@example.com"))).values(specialist="anna@example.com"))
             if demo and name == "clients" and not existing.intersection(additions):
                 for i in range(12):
                     db.execute(clients.update().where(clients.c.id == i+1,
                                clients.c.email == f"kontakt{i}@example.com").values(**demo_site(i)))
         if admin and not db.scalar(select(users.c.email).where(users.c.email == admin)):
             db.execute(users.insert().values(email=admin, name="Radosław Adamczyk" if demo else admin,
-                                             role="admin"))
+                                             role="admin", position="ceo" if demo else None))
             if demo:
                 seed(db)
+        if new_demo_library and db.scalar(select(clients.c.id).where(
+                clients.c.id == 1, clients.c.domain == "nordichome.pl")):
+            db.execute(knowledge.insert(), [
+                dict(client=1, folder="Raporty", title="Jak czytać wyniki SEO?",
+                     body="W zakładce **Wyniki** wybierz ostatnie 7, 30 lub 90 dni. Procent obok wyniku pokazuje zmianę względem poprzedniego okresu tej samej długości.\n\n"
+                          "## Google Search Console\nKliknięcia pokazują, ile razy użytkownicy przeszli z wyszukiwarki na stronę. Wyświetlenia mówią, ile razy strona pojawiła się w wynikach.\n\n"
+                          "## Google Analytics 4\nSesje obejmują ruch z różnych źródeł. Dlatego ich liczba może się różnić od liczby kliknięć w Google."),
+                dict(client=1, folder="Współpraca", title="Jak zgłosić poprawki do tekstu?",
+                     body="1. Otwórz zakładkę **Treści** i wybierz tekst oznaczony **Do akceptacji**.\n"
+                          "2. W polu **Uwagi** wskaż fragment i opisz, co warto zmienić.\n"
+                          "3. Wybierz **Poproś o poprawki** i potwierdź decyzję.\n\n"
+                          "Dodatkowe wskazówki możesz przekazać na czacie projektu.")
+            ])
+        # Bind messages from the initial two-channel demo to their current company.
+        company = select(clients.c.company).where(clients.c.id == comments.c.client).scalar_subquery()
+        db.execute(comments.update().where(comments.c.channel == "team", company.is_not(None))
+                   .values(channel="team:" + company))
+        legacy_clients = select(users.c.email, users.c.client).where(
+            users.c.role == "client", users.c.client.is_not(None),
+            ~users.c.email.in_(select(domains.c.email)))
+        db.execute(domains.insert().from_select(["email","client"], legacy_clients))
         # Legacy staff had access to every company. New staff always have at least one.
         legacy = select(users.c.email).where(
             users.c.role == "staff", ~users.c.email.in_(select(memberships.c.email)))
@@ -77,7 +117,7 @@ def init():
 def seed(db):
     rng = random.Random(42)
     today = date.today()
-    db.execute(users.insert().values(email="anna@example.com", role="staff", name="Anna Nowak"))
+    db.execute(users.insert().values(email="anna@example.com", role="staff", position="seo", name="Anna Nowak"))
     names = ["Nordic Home", "FitZone", "GreenLeaf", "Lumina", "Bento Studio", "Forma",
              "Velora", "MediCare", "Coffeedesk", "Koda", "Urban Space", "Surf House"]
     people = ["Julia Mazur", "Marek Wilk", "Joanna Mak", "Ola Bąk", "Kamil Stach", "Alicja Nowik"]

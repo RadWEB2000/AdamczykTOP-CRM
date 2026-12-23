@@ -1,7 +1,7 @@
 import { expect, test } from "@playwright/test";
 import { iso } from "../src/model";
 
-test("client task progress by category and due month, including the read-only portal", async ({
+test("client task progress by category and due month, hidden in the client portal", async ({
   page,
 }) => {
   const headers = { "X-CRM": "1" };
@@ -75,16 +75,11 @@ test("client task progress by category and due month, including the read-only po
     await expect(start).toContainText("67%");
     await expect(period).toHaveValue(month);
     await login("julia@example.com");
+    await page.goto("/#client/1/tasks");
     await page.reload();
-    await expect(start).toContainText("2/3");
-    await start.click();
-    await expect(rows).toHaveCount(3);
-    await rows.filter({ hasText: "Audyt" }).click();
-    await expect(page.locator("dialog h2")).toHaveText("Audyt");
-    await expect(page.locator("dialog select")).toHaveCount(0);
-    await page.keyboard.press("Escape");
-    await card.getByText("Pokaż wszystkie").click();
-    await expect(rows).toHaveCount(6);
+    await expect(page.locator(".source-chart")).toHaveCount(2);
+    await expect(card).toHaveCount(0);
+    await expect(page.locator(".client-task-row,.donut")).toHaveCount(0);
   } finally {
     await login(owner);
     for (const id of ids)

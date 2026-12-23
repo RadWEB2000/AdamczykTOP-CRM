@@ -32,8 +32,9 @@ def test_scope(browser):
     workspace=browser.get("/api/workspace").json()
     assert [row["id"] for row in workspace["clients"]]==[1]
     assert not workspace["users"] and not workspace["pages"]
-    assert all(t["client"]==1 for t in workspace["tasks"])
-    assert [r["client"] for r in browser.get("/api/report?cid=2").json()["totals"]]==[1]
+    assert workspace["tasks"]==[]
+    assert [r["client"] for r in browser.get("/api/report").json()["totals"]]==[1]
+    assert browser.get("/api/report?cid=2").status_code==403
     assert browser.get("/api/comments/2").status_code==403
     assert browser.delete("/api/tasks/2").status_code==403
     assert browser.post("/api/comments",json={"client":2,"body":"hidden"}).status_code==403
@@ -72,7 +73,7 @@ def test_kanban_stages(browser):
     for status in (-1,7):
         assert browser.post("/api/tasks",json={**task,"status":status}).status_code==422
     login(browser,"julia")
-    assert any(k["id"]==task["id"] and k["status"]==6 for k in browser.get("/api/workspace").json()["tasks"])
+    assert browser.get("/api/workspace").json()["tasks"] == []
 
 def test_companies(browser):
     login(browser, "radek")
@@ -126,8 +127,9 @@ def test_pages_and_comments(browser):
     assert browser.get(root+"/list/urls?q=kontakt").json()["rows"][0]["done"]==1
     login(browser,"julia")
     assert browser.put(root+path,json=page).status_code==403
-    assert browser.post(root+path+"/comments",json={"body":"Uwagi"}).status_code==200
-    assert browser.get(root+path).json()["comments"][0]["body"]=="Uwagi"
+    assert browser.post(root+path+"/comments",json={"body":"Uwagi"}).status_code==403
+    assert browser.get(root+path).status_code==403
+    assert browser.get(root+"/list/urls").status_code==403
     assert browser.get("/api/projects/2/list/urls").status_code==403
     login(browser,"radek")
     assert browser.delete(root+path+"?revision=2").status_code==200
@@ -264,7 +266,7 @@ def test_task_groups_and_checklists(browser):
     login(browser,"julia")
     assert browser.post("/api/task-batch",json=batch).status_code==403
     assert browser.get(path).status_code==403
-    assert row()["doneChecks"]==1 and "checks" not in row()
+    assert browser.get("/api/workspace").json()["tasks"] == []
     login(browser,"radek")
     assert browser.delete(f"/api/tasks/{first}").status_code==200
     assert browser.get(path).status_code==404
@@ -431,7 +433,7 @@ def test_manager_and_onboarding(browser):
     assert browser.post("/api/clients",json=account).status_code==422
     login(browser,"julia")
     c=workspace()["clients"][0]
-    assert "manager" not in c and c["cms"]=="Shoper" and c["technologies"]=="PHP, GA4"
+    assert set(c) == {"name", "domain", "id", "company"}
 
 
 def test_link_budget_across_pages_and_scopes(browser):
@@ -470,3 +472,214 @@ def test_measurements_are_separate_from_google_and_scoped(browser):
     login(browser,"julia")
     assert browser.get(path).status_code==403
     assert browser.delete(f"{path}/{key}?revision=2").status_code==403
+
+
+def test_multi_domain_portal_and_chat(browser):
+    login(browser,"radek")
+    path = "/api/users/domains"
+    account = {"email":"julia@example.com","domains":[1,2]}
+    assert browser.put(path,json=account).status_code == 200
+    assert browser.put(path,json={**account,"domains":[]}).status_code == 422
+    assert browser.put(path,json={**account,"domains":[999]}).status_code == 422
+    assert browser.post("/api/users",json={"email":"second@example.com","role":"client",
+        "name":"Test","domains":[2,3]}).status_code == 200
+    for channel in ("team","client"):
+        assert browser.post("/api/comments",json={"client":2,"body":channel,"channel":channel}).is_success
+    assert browser.get("/api/comments/2?channel=team").json()[0]["body"] == "team"
+    latest = browser.get("/api/comments/2?channel=team").json()[0]["id"]
+    assert browser.get(f"/api/comments/2?channel=team&after={latest}").json() == []
+    login(browser,"julia")
+    assert browser.put(path,json=account).status_code == 403
+    w = browser.get("/api/workspace").json()
+    assert [r["company"] for r in w["clients"]] == ["Adamczyk.TOP","3mindset"]
+    assert [r["client"] for r in browser.get("/api/report?cid=2").json()["totals"]] == [2]
+    assert [r["body"] for r in browser.get("/api/comments/2").json()] == ["client"]
+    assert browser.get("/api/comments/2?channel=team").status_code == 403
+    assert browser.post("/api/comments",json={"client":2,"body":"X","channel":"team"}).status_code == 403
+    for url in ("projects/1/links","projects/1/list/content","portal/3","report?cid=3","report?cid=0"):
+        assert browser.get("/api/"+url).status_code == 403
+    login(browser,"second")
+    assert browser.get("/api/portal/1").status_code == 403
+    login(browser,"radek")
+    assert browser.put(path,json={**account,"domains":[2]}).is_success
+    login(browser,"julia")
+    assert browser.get("/api/portal/1").status_code == 403
+    assert browser.get("/api/comments/1").status_code == 403
+    assert browser.get("/api/report").json()["totals"][0]["client"] == 2
+
+
+def test_portal_content_versions(browser):
+    login(browser,"radek")
+    root="/api/projects/1/content"
+    article=dict(title="A",body="Public",brief={"comment":"Internal"},status=0)
+    key=browser.post(root,json=article).json()
+    url=f"{root}/{key}"
+    decision=f"/api/portal/1/articles/{key}/decision"
+    login(browser,"julia")
+    assert browser.get(url).status_code == 404
+    assert browser.get("/api/portal/1").json()["articles"] == []
+    login(browser,"radek")
+    assert browser.put(url,json={**article,"status":3}).json()==2
+    vote=dict(approved=True,revision=2,note="OK")
+    assert browser.post(decision,json=vote).status_code==403
+    login(browser,"julia")
+    assert "brief" not in browser.get(url).json()
+    assert browser.post(decision,json={**vote,"revision":1}).status_code==409
+    assert browser.post(decision,json=vote).json()==3
+    assert browser.post(decision,json=vote).status_code==409
+    row=browser.get(url).json()
+    assert row["status"]==2 and row["decision"]["author"]=="Julia Mazur"
+    login(browser,"radek")
+    assert browser.put(url,json={**article,"status":3,"revision":3,"body":"Edited"}).json()==4
+    login(browser,"julia")
+    assert browser.get(url).json()["decision"] is None
+    assert browser.post(decision,json={"revision":4,"approved":False,"note":"Edit"}).json()==5
+    login(browser,"radek")
+    row=browser.get(url).json()
+    assert row["status"]==11 and row["decision"]["note"]=="Edit"
+    assert browser.put(url,json={**row,"status":4,"target":"/news","body":"New"}).json()==6
+    login(browser,"julia")
+    assert browser.get(url).json()["target"]=="https://nordichome.pl/news"
+    assert browser.post(decision,json={**vote,"revision":6}).status_code==409
+
+
+def test_portal_activity_and_consent(browser):
+    login(browser,"radek")
+    root="/api/portal/1"
+    summary=dict(month="2026-10",body="Summary")
+    key=browser.post(root+"/summaries",json=summary).json()
+    assert browser.post(root+"/summaries",json=summary).status_code==409
+    assert browser.put(f"{root}/summaries/{key}",json={**summary,"body":"Updated"}).json()==2
+    change=dict(title="Navigation",body="Details")
+    item=browser.post(root+"/changes",json=change).json()
+    url=f"{root}/changes/{item}"
+    login(browser,"julia")
+    data=browser.get(root).json()
+    assert data["service"]["email"]=="radek@example.com"
+    assert data["specialist"]["email"]=="anna@example.com"
+    assert data["summaries"][0]["body"]=="Updated"
+    assert browser.post(root+"/summaries",json=summary).status_code==403
+    assert browser.post(root+"/changes",json=change).status_code==403
+    assert browser.post(url+"/decision",json={"approved":False,"revision":1}).json()==2
+    assert browser.post(url+"/decision",json={"approved":True,"revision":2}).status_code==409
+    login(browser,"radek")
+    assert browser.delete(url+"?revision=2").status_code==409
+    assert browser.get(root).json()["changes"][0]["decision"]["approved"] is False
+    browser.put("/api/users/companies",json={"email":"anna@example.com","companies":["3mindset"]})
+    assert browser.get(root).json()["specialist"] is None
+    login(browser,"anna")
+    assert browser.get(root).status_code==403
+    assert browser.post(root+"/changes",json=change).status_code==403
+
+
+def test_portal_migration_and_internal_chat_scope(browser):
+    login(browser,"radek")
+    with db.engine.begin() as conn:
+        conn.execute(db.domains.delete())
+        conn.execute(db.comments.insert().values(client=1,author="Test",body="Legacy",created=1))
+        conn.execute(db.comments.insert().values(client=1,author="Test",body="Internal",created=2,channel="team"))
+    db.init()
+    db.init()
+    assert browser.get("/api/comments/1?channel=team").json()[0]["body"] == "Internal"
+    assert browser.post("/api/comments",json={"client":1,"channel":"team","body":"Private"}).is_success
+    project=browser.get("/api/workspace").json()["clients"][0]
+    assert browser.post("/api/clients",json={**project,"company":"3mindset"}).is_success
+    assert browser.get("/api/comments/1?channel=team").json()==[]
+    login(browser,"julia")
+    assert [r["body"] for r in browser.get("/api/comments/1").json()] == ["Legacy"]
+    assert browser.get("/api/workspace").json()["clients"][0]["company"]=="3mindset"
+
+
+def test_client_knowledge_isolation(browser):
+    library = "/api/portal/1/knowledge"
+    other = "/api/portal/2/knowledge"
+    page = dict(title="Przewodnik", folder="Podstawy", body="## Pierwsze kroki")
+    assert browser.get(library).status_code == 401
+    login(browser, "radek")
+    assert browser.post(library, json={**page,"body":" "}).status_code == 422
+    key = browser.post(library, json=page).json()
+    item = f"{library}/{key}"
+    assert browser.get(other).json() == []
+    assert browser.get(f"{other}/{key}").status_code == 404
+    assert browser.put(f"{other}/{key}",json={**page,"revision":1}).status_code == 409
+    assert browser.delete(f"{other}/{key}?revision=1").status_code == 409
+    assert browser.post("/api/pages",json={**page,"kind":"doc","title":"Only staff"}).is_success
+    assert "Przewodnik" not in str(browser.get("/api/workspace").json()["pages"])
+    assert browser.put("/api/users/companies",json={"email":"anna@example.com",
+                       "companies":["3mindset"]}).is_success
+    login(browser, "anna")
+    assert browser.get(library).status_code == 403
+    assert browser.get(item).status_code == 403
+    assert browser.post(library,json=page).status_code == 403
+    assert browser.put(item,json={**page,"revision":1}).status_code == 403
+    assert browser.delete(item+"?revision=1").status_code == 403
+    assert browser.post(other,json={**page,"title":"Other domain"}).is_success
+    login(browser,"julia")
+    names = [entry["title"] for entry in browser.get(library).json()]
+    assert "Przewodnik" in names and "Only staff" not in names and "Other domain" not in names
+    assert browser.get("/api/workspace").json()["pages"] == []
+    assert browser.get(item).json()["body"] == page["body"]
+    assert browser.get(other).status_code == 403
+    assert browser.get(other+"/1").status_code == 403
+    assert browser.post(library,json=page).status_code == 403
+    assert browser.put(item,json={**page,"revision":1}).status_code == 403
+    assert browser.delete(item+"?revision=1").status_code == 403
+    login(browser,"radek")
+    edited = {**page,"body":"Nowa treść","revision":1}
+    assert browser.put(item,json=edited).json() == 2
+    assert browser.put(item,json=edited).status_code == 409
+    assert browser.delete(item+"?revision=1").status_code == 409
+    assert browser.get(item).json()["body"] == "Nowa treść"
+    assert browser.delete(item+"?revision=2").is_success
+    assert browser.get(item).status_code == 404
+    assert browser.put("/api/users/domains",json={"email":"julia@example.com","domains":[2]}).is_success
+    login(browser,"julia")
+    assert browser.get(library).status_code == 403
+    assert [r["title"] for r in browser.get(other).json()] == ["Other domain"]
+
+
+def test_employee_positions_do_not_grant_permissions(browser):
+    login(browser, "radek")
+    path = "/api/users/employee"
+    member = dict(name="Test", role="staff", email="test@example.com",
+                  companies=["3mindset"], position="ceo")
+    assert browser.post("/api/users", json={**member, "position":"admin"}).status_code == 422
+    assert browser.post("/api/users", json={**member, "role":"client", "domains":[1]}).status_code == 422
+    assert browser.post("/api/users", json=member).is_success
+    changes = {"email": member["email"], "position": "copywriter"}
+    login(browser, "test")
+    session = browser.get("/api/session").json()
+    assert session["user"]["position"] == "ceo" and session["user"]["role"] == "staff"
+    assert session["companies"] == ["3mindset"]
+    assert browser.get("/api/portal/1").status_code == 403
+    assert browser.put(path, json=changes).status_code == 403
+    assert browser.post("/api/users", json=member).status_code == 403
+    login(browser, "julia")
+    assert browser.put(path, json=changes).status_code == 403
+    login(browser, "radek")
+    assert browser.put(path, json={**changes,"email":"julia@example.com"}).status_code == 422
+    assert browser.put(path, json={**changes,"companies":[]}).status_code == 422
+    assert browser.put(path, json={**changes,"position":"invalid"}).status_code == 422
+
+    def employee():
+        return next(u for u in browser.get("/api/workspace").json()["users"]
+                    if u["email"] == member["email"])
+
+    assert employee()["position"] == "ceo"
+    for position in ("copywriter", "seo", "account_manager", None):
+        assert browser.put(path, json={**changes,"position":position}).is_success
+        assert employee()["position"] == position
+        assert employee()["companies"] == ["3mindset"]
+    assert browser.put(path, json={**changes,"companies":["Baltic Digital"]}).is_success
+    db.init()
+    assert employee()["position"] == "copywriter"
+    assert employee()["companies"] == ["Baltic Digital"]
+    assert browser.put("/api/users/companies", json={"email":member["email"],"companies":["3mindset"]}).is_success
+    assert employee()["position"] == "copywriter"
+
+    admin = {"email":"radek@example.com","position":"seo"}
+    assert browser.put(path, json={**admin,"companies":["3mindset"]}).status_code == 422
+    assert browser.put(path, json=admin).is_success
+    session = browser.get("/api/session").json()
+    assert session["user"]["role"] == "admin" and session["user"]["position"] == "seo"
+    assert session["companies"] == db.companies

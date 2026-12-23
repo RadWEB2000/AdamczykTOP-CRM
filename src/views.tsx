@@ -1,3 +1,4 @@
+import { Chat } from "./Chat";
 import { CompanyTabs, type CompanyTabsProps } from "./CompanySwitch";
 import { useEffect, useState, useRef } from "react";
 import {
@@ -14,7 +15,6 @@ import {
   Leaf,
   Plus,
   RefreshCw,
-  Send,
   Pencil,
   Mountain,
   UserRoundCheck,
@@ -32,6 +32,9 @@ import {
 } from "lucide-react";
 import {
   roleName,
+  positionLabel,
+  positionNames,
+  noPosition,
   type T,
   type Task,
   type Workspace,
@@ -39,7 +42,6 @@ import {
   type Report,
   type Lang,
   type Doc,
-  type Comment,
   fmt,
   colors,
   statusLabels,
@@ -477,7 +479,11 @@ type ClientTasksProps = Pick<Actions, "t" | "lang"> & {
 };
 
 export function ClientTasks({
-  tasks, t, lang, openTask, users,
+  tasks,
+  t,
+  lang,
+  openTask,
+  users,
 }: ClientTasksProps & { users?: Workspace["users"] }) {
   const owners = users && new Map(users.map((u) => [u.email, u.name]));
   const [selected, select] = useState<"start" | "cycle">();
@@ -608,7 +614,10 @@ export function ClientTasks({
           </strong>
           {owners && (
             <>
-              <span className="task-assignee" title={owners.get(k.owner) || k.owner}>
+              <span
+                className="task-assignee"
+                title={owners.get(k.owner) || k.owner}
+              >
                 {shortName(owners.get(k.owner) || k.owner)}
               </span>
               <TaskTime id={k.id} />
@@ -683,32 +692,13 @@ export function CustomerDetails({
   lang,
   save,
   busy,
-  version,
   openTask,
   sync,
 }: Actions &
   ClientTasksProps & {
     client: Client;
-    version: number;
     sync: boolean;
   }) {
-  const [thread, set] = useState<Comment[]>([]),
-    [text, type] = useState(""),
-    [error, fail] = useState("");
-  useEffect(() => {
-    let current = true;
-    set([]);
-    type("");
-    fail("");
-    api<Comment[]>("comments/" + c.id)
-      .then((rows) => {
-        if (current) set(rows);
-      })
-      .catch((e) => fail(message(t, e)));
-    return () => {
-      current = false;
-    };
-  }, [c.id, version]);
   return (
     <>
       <ClientTasks key={c.id} {...{ tasks, t, lang, openTask }} />
@@ -759,49 +749,7 @@ export function CustomerDetails({
           </button>
         )}
       </section>
-      <section className="card details thread">
-        <h2>
-          {t(
-            "Komentarze",
-            "Comments",
-            "Comentarios",
-            "Kommentare",
-            "Comentarii",
-          )}
-        </h2>
-        <form
-          className="row"
-          onSubmit={(e) => {
-            e.preventDefault();
-            save("comments", { client: c.id, body: text });
-          }}
-        >
-          <input
-            required
-            maxLength={5000}
-            value={text}
-            onChange={(e) => type(e.target.value)}
-            placeholder={t(
-              "Napisz komentarz…",
-              "Write a comment…",
-              "Comentario…",
-              "Kommentar…",
-              "Comentariu…",
-            )}
-          />
-          <button className="btn primary" disabled={busy} aria-label="Send">
-            <Send size={17} />
-          </button>
-        </form>
-        {error}
-        {thread.map((r) => (
-          <article key={r.id}>
-            <b>{r.author}</b> ·{" "}
-            {new Date(r.created * 1000).toLocaleString(lang)}
-            <p>{r.body}</p>
-          </article>
-        ))}
-      </section>
+      <Chat key={c.id} cid={c.id} t={t} lang={lang} external={false} />
     </>
   );
 }
@@ -907,27 +855,117 @@ export function Access({
   save,
   edit,
 }: Actions & { edit: (u: Actions["data"]["users"][number]) => void }) {
+  const [filter, setFilter] = useState("");
+  const positions = positionNames(t);
+  const users = data.users.filter(
+    (u) =>
+      !filter || (u.role !== "client" && (u.position || "none") === filter),
+  );
+  const editTeam = t(
+    "Edytuj rolę i firmy",
+    "Edit role and companies",
+    "Editar rol y empresas",
+    "Rolle und Firmen bearbeiten",
+    "Editează rolul și firmele",
+  );
+  const account = t("Konto", "Account", "Cuenta", "Konto", "Cont");
+  const scope = t(
+    "Firmy i domeny",
+    "Companies and domains",
+    "Empresas y dominios",
+    "Firmen und Domains",
+    "Firme și domenii",
+  );
   return (
     <section className="card details access-list">
-      {data.users.map((u) => (
-        <div className="taskRow row" key={u.email}>
-          <strong className="grow">
-            {u.name}
+      <div className="split access-tools">
+        <h2>
+          {t("Użytkownicy", "Users", "Usuarios", "Benutzer", "Utilizatori")}{" "}
+          <em>{users.length}</em>
+        </h2>
+        <select
+          aria-label={positionLabel(t)}
+          value={filter}
+          onChange={(e) => setFilter(e.target.value)}
+        >
+          <option value="">
+            {t(
+              "Wszystkie konta",
+              "All accounts",
+              "Todas las cuentas",
+              "Alle Konten",
+              "Toate conturile",
+            )}
+          </option>
+          {Object.entries(positions).map(([key, title]) => (
+            <option key={key} value={key}>
+              {title}
+            </option>
+          ))}
+          <option value="none">{noPosition(t)}</option>
+        </select>
+      </div>
+      <div className="access-grid access-columns">
+        <span>{account}</span>
+        <span>{positionLabel(t)}</span>
+        <span>{scope}</span>
+      </div>
+      {!users.length && (
+        <p className="empty">
+          {t(
+            "Brak osób z tą rolą.",
+            "No one has this role.",
+            "Nadie tiene este rol.",
+            "Niemand hat diese Rolle.",
+            "Nimeni nu are acest rol.",
+          )}
+        </p>
+      )}
+      {users.map((u) => (
+        <div className="access-grid access-person" key={u.email}>
+          <div className="access-identity">
+            <strong>{u.name}</strong>
             <small>{u.email}</small>
-          </strong>
-          <span>
-            {roleName(t, u.role)}
-            <small>
-              {u.role === "staff"
-                ? u.companies.join(" · ")
-                : data.clients.find((c) => c.id === u.client)?.name}
-            </small>
-          </span>
-          {u.role === "staff" && (
+          </div>
+          <div className="access-position">
+            {u.position && (
+              <span className="position" data-position={u.position}>
+                {positions[u.position]}
+              </span>
+            )}
+            {u.role === "staff" && !u.position && <span>{noPosition(t)}</span>}
+            <small>{roleName(t, u.role)}</small>
+          </div>
+          <div className="access-scope">
+            {u.role === "client"
+              ? data.clients
+                  .filter((c) => u.domains?.includes(c.id))
+                  .map((c) => c.domain)
+                  .join(" · ")
+              : u.role === "admin"
+                ? t(
+                    "Wszystkie firmy",
+                    "All companies",
+                    "Todas las empresas",
+                    "Alle Firmen",
+                    "Toate firmele",
+                  )
+                : u.companies.map((f) => (
+                    <span key={f}>
+                      <i className="firm-dot" data-company={f} />
+                      {f}
+                    </span>
+                  ))}
+          </div>
+          <div className="row access-actions">
             <button
               className="circle"
               aria-label={
-                t("Firmy", "Companies", "Empresas", "Firmen", "Companii") +
+                (u.role === "client"
+                  ? t("Domeny", "Domains", "Dominios", "Domains", "Domenii")
+                  : u.role === "admin"
+                    ? positionLabel(t)
+                    : editTeam) +
                 " · " +
                 u.name
               }
@@ -935,19 +973,19 @@ export function Access({
             >
               <Pencil size={16} />
             </button>
-          )}
-          {u.role !== "admin" && (
-            <Remove
-              t={t}
-              onRemove={() =>
-                save(
-                  "users?email=" + encodeURIComponent(u.email),
-                  undefined,
-                  "DELETE",
-                )
-              }
-            />
-          )}
+            {u.role !== "admin" && (
+              <Remove
+                t={t}
+                onRemove={() =>
+                  save(
+                    "users?email=" + encodeURIComponent(u.email),
+                    undefined,
+                    "DELETE",
+                  )
+                }
+              />
+            )}
+          </div>
         </div>
       ))}
     </section>

@@ -16,11 +16,11 @@ from sqlalchemy.exc import IntegrityError
 from google.oauth2 import id_token
 from google.auth.transport.requests import Request as GoogleRequest
 from .db import (engine, init, admin, demo, google_id, companies, clients, users,
-                 sessions, tasks, pages, comments, daily, memberships)
+                 sessions, tasks, pages, comments, daily, memberships, domains)
 from .google_data import fetch
 from .projects import router as project_router
 from .seo import router as seo_router
-from . import tracking, offers, task_plans
+from . import tracking, offers, task_plans, portal
 
 @asynccontextmanager
 async def lifespan(app):
@@ -77,7 +77,7 @@ def assigned(db, user):
     return [c for c in companies if c in selected]
 
 def profile(user):
-    return {k:user[k] for k in ("name","role","email","client")} if user else None
+    return {k:user[k] for k in ("name","role","position","email","client")} if user else None
 
 @app.get("/api/session")
 def session(req:Request):
@@ -129,12 +129,22 @@ Email = Annotated[str, Field(pattern=r"^[^\s@]+@[^\s@]+\.[^\s@]+$",max_length=25
 class Form(BaseModel):
     model_config=ConfigDict(str_strip_whitespace=True)
 
+# Job titles describe the team. Only the account role and memberships grant access.
+Position = Literal["ceo", "seo", "account_manager", "copywriter"]
+
 class Access(Form):
     email:Email
     name:Text
     role:Literal["client","staff"]
+    position: Position | None = None
     client:int|None=None
+    domains:list[int]=Field(default_factory=list)
     companies:list[str]=Field(default_factory=list)
+
+class Employee(Form):
+    email: Email
+    position: Position | None
+    companies: list[str] | None = None
 
 class Assignment(Form):
     email:Email
@@ -146,6 +156,8 @@ def set_companies(db, email, selected):
     tracking.stop_for_user(db, email, selected)
     db.execute(clients.update().where(clients.c.manager == email,
                clients.c.company.not_in(selected)).values(manager=None))
+    db.execute(clients.update().where(clients.c.specialist == email,
+               clients.c.company.not_in(selected)).values(specialist=None))
     db.execute(memberships.delete().where(memberships.c.email == email))
     db.execute(memberships.insert(), [dict(email=email, company=c) for c in set(selected)])
 
@@ -157,15 +169,51 @@ def update_companies(data:Assignment, user=Depends(administrator)):
             raise HTTPException(422)
         set_companies(db, email, data.companies)
 
+@app.put("/api/users/employee")
+def update_employee(data: Employee, user=Depends(administrator)):
+    email = data.email.lower()
+    with engine.begin() as db:
+        role = db.scalar(select(users.c.role).where(users.c.email == email).with_for_update())
+        if role not in ("staff", "admin"):
+            raise HTTPException(422)
+        if data.companies is not None:
+            if role != "staff":
+                raise HTTPException(422)
+            set_companies(db, email, data.companies)
+        db.execute(users.update().where(users.c.email == email).values(position=data.position))
+
+class Domains(Form):
+    email: Email
+    domains: list[int] = Field(min_length=1)
+
+def set_domains(db, email, ids):
+    ids = list(dict.fromkeys(ids))
+    if not ids or set(ids) != set(db.scalars(select(clients.c.id).where(clients.c.id.in_(ids)))):
+        raise HTTPException(422)
+    if not db.execute(users.update().where(users.c.email == email, users.c.role == "client")
+                      .values(client=ids[0])).rowcount:
+        raise HTTPException(422)
+    db.execute(domains.delete().where(domains.c.email == email))
+    db.execute(domains.insert(), [dict(email=email, client=cid) for cid in ids])
+
+@app.put("/api/users/domains")
+def update_domains(data:Domains, user=Depends(administrator)):
+    with engine.begin() as db:
+        set_domains(db, data.email.lower(), data.domains)
+
+def domain_ids(user):
+    return select(domains.c.client).where(domains.c.email == user.email)
+
 @app.post("/api/users")
 def allow(data:Access, user=Depends(administrator)):
     with engine.begin() as db:
-        if data.role=="client":
-            check(db,user,data.client)
-        else:
-            data.client=None
         data.email=data.email.lower()
-        db.execute(users.insert().values(**data.model_dump(exclude={"companies"})))
+        if data.role == "client" and data.position is not None:
+            raise HTTPException(422)
+        db.execute(users.insert().values(email=data.email, name=data.name, role=data.role,
+                                        position=data.position))
+        if data.role == "client":
+            set_domains(db, data.email, data.domains or ([data.client] if data.client else []))
         if data.role == "staff":
             set_companies(db, data.email, data.companies)
 
@@ -179,10 +227,12 @@ def revoke(email:str, user=Depends(administrator)):
         db.execute(sessions.delete().where(sessions.c.email==email))
         db.execute(tasks.update().where(tasks.c.owner==email).values(owner=user.email))
         db.execute(clients.update().where(clients.c.manager==email).values(manager=None))
+        db.execute(clients.update().where(clients.c.specialist==email).values(specialist=None))
+        db.execute(domains.delete().where(domains.c.email==email))
         db.execute(users.delete().where(users.c.email==email))
 
 def check(db,user,cid):
-    if user.role=="client" and user.client!=cid:
+    if user.role=="client" and not db.scalar(domain_ids(user).where(domains.c.client==cid)):
         raise HTTPException(403)
     row=db.execute(select(clients).where(clients.c.id==cid)).mappings().first()
     if not row:
@@ -208,6 +258,7 @@ class Client(Form):
     gsc:str=Field("",max_length=300)
     ga:str=Field("",pattern="^[0-9]{0,20}$")
     manager:Email|None=None
+    specialist:Email|None=None
     cms:str=Field("",max_length=100)
     technologies:str=Field("",max_length=1000)
     onboarding:date|None=None
@@ -243,10 +294,10 @@ def client(data:Client,user=Depends(staff)):
             if "manager" not in data.model_fields_set:
                 data.manager = user.email
         else:
-            for key in ("manager", "cms", "technologies"):
+            for key in ("manager", "specialist", "cms", "technologies"):
                 if key not in data.model_fields_set:
                     setattr(data, key, old[key])
-        if data.manager and not eligible(db, data.company, data.manager):
+        if any(email and not eligible(db, data.company, email) for email in (data.manager, data.specialist)):
             raise HTTPException(422)
         cid = save(db,clients,data,{"onboarding"})
         if data.onboarding:
@@ -361,12 +412,23 @@ def remove(kind:Literal["tasks","pages"],item:int,user=Depends(staff)):
 class Comment(Form):
     client:int
     body:str=Field(min_length=1,max_length=5000)
+    channel: Literal["client","team"]="client"
+
+def chat_channel(user, project, channel):
+    if channel == "client":
+        return channel
+    if user.role == "client":
+        raise HTTPException(403)
+    # A reassignment to another company must not move its private correspondence.
+    return "team:" + project.company
 
 @app.post("/api/comments")
 def comment(data:Comment,user=Depends(require)):
     with engine.begin() as db:
-        check(db,user,data.client)
-        db.execute(comments.insert().values(**data.model_dump(),author=user.name,created=time.time()))
+        project = check(db,user,data.client)
+        channel = chat_channel(user, project, data.channel)
+        db.execute(comments.insert().values(client=data.client, body=data.body, channel=channel, author=user.name,
+                   sender=user.email,created=time.time()))
 
 @app.get("/api/workspace")
 def workspace(user=Depends(require)):
@@ -374,54 +436,61 @@ def workspace(user=Depends(require)):
     with engine.connect() as db:
         def rows(query):
             return [dict(row) for row in db.execute(query).mappings()]
+        if external:
+            c = clients.c
+            accounts = rows(select(c.id, c.domain, c.company, c.name).where(
+                c.id.in_(domain_ids(user))).order_by(c.id))
+            return dict(clients=accounts,tasks=[],users=[],companies=[],pages=[])
         projects=select(clients).order_by(clients.c.id)
         work=task_plans.workspace_query().order_by(tasks.c.due,tasks.c.id)
-        if external:
-            projects=projects.where(clients.c.id==user.client)
-            work=work.where(tasks.c.client==user.client)
         allowed = assigned(db,user)
         if user.role == "staff":
             projects=projects.where(clients.c.company.in_(allowed))
             work=work.where(tasks.c.client.in_(select(clients.c.id).where(clients.c.company.in_(allowed))))
-        members=select(users.c.name,users.c.email,users.c.role,users.c.client)
+        members=select(users.c.name,users.c.email,users.c.role,users.c.position,users.c.client)
         if user.role!="admin":
             members=members.where(users.c.role!="client")
-        people=[] if external else rows(members)
-        if not external:
-            mapping = {}
-            for email, firm in db.execute(select(memberships).where(memberships.c.company.in_(allowed))):
-                mapping.setdefault(email, []).append(firm)
-            for person in people:
-                person["companies"] = allowed if person["role"] == "admin" else mapping.get(person["email"], [])
-            if user.role == "staff":
-                people = [person for person in people if person["companies"]]
+        people=rows(members)
+        mapping = {}
+        for email, firm in db.execute(select(memberships).where(memberships.c.company.in_(allowed))):
+            mapping.setdefault(email, []).append(firm)
+        sites = {}
+        if user.role == "admin":
+            for email, cid in db.execute(select(domains).order_by(domains.c.client)):
+                sites.setdefault(email, []).append(cid)
+        for person in people:
+            person["companies"] = allowed if person["role"] == "admin" else mapping.get(person["email"], [])
+            if person["role"] == "client":
+                person["domains"] = sites.get(person["email"], [])
+        if user.role == "staff":
+            people = [person for person in people if person["companies"]]
         items=rows(work)
         accounts=rows(projects)
         for account in accounts:
             for key in ("cms", "technologies"):
                 account[key] = account[key] or ""
-        if external:
-            for t in items:
-                t.pop("owner")
-            for c in accounts:
-                for key in ["company","ga","gsc","manager"]:
-                    c.pop(key)
         return dict(clients=accounts,tasks=items,users=people,companies=allowed,
-                    pages=[] if external else rows(select(pages).order_by(pages.c.id)))
+                    pages=rows(select(pages).order_by(pages.c.id)))
 
 @app.get("/api/comments/{cid}")
-def thread(cid:int,user=Depends(require)):
+def thread(cid:int,after:int=0,channel:Literal["client","team"]="client",user=Depends(require)):
     with engine.connect() as db:
-        check(db,user,cid)
-        return [dict(r) for r in db.execute(select(comments).where(comments.c.client==cid)
-            .order_by(comments.c.id.desc())).mappings()]
+        project = check(db,user,cid)
+        scope = chat_channel(user, project, channel)
+        c = comments.c
+        query = select(c.id,c.client,c.author,c.body,c.created,
+                       (c.sender == user.email).label("mine")).where(
+            c.client==cid,c.id>after,func.coalesce(c.channel,"client")==scope).order_by(c.id.desc())
+        return [dict(r) for r in db.execute(query).mappings()]
 
 @app.get("/api/report")
 def report(days:int=30,cid:int|None=None,company:str="",user=Depends(require)):
     if days not in (7,30,90):
         raise HTTPException(422)
     if user.role=="client":
-        cid=user.client
+        cid=user.client if cid is None else cid
+        if not cid:
+            raise HTTPException(403)
         company=""
     today=date.today()
     start=today-timedelta(days=days*2)
@@ -440,12 +509,14 @@ def report(days:int=30,cid:int|None=None,company:str="",user=Depends(require)):
                      func.sum(d.events).label("events")).where(*filters,extra).group_by(column).order_by(column)
             return [dict(r) for r in db.execute(q).mappings()]
         available = {"gsc": True, "ga": True}
-        if cid is not None and not demo:
+        if cid is not None and (not demo or user.role=="client"):
             account = check(db, user, cid)
-            available = {"gsc": bool(account.gsc), "ga": bool(account.ga)}
+            if not demo:
+                available = {"gsc": bool(account.gsc), "ga": bool(account.ga)}
         return dict(start=start,series=aggregate(d.day,True),sources=available,
                     totals=aggregate(d.client,d.day>=today-timedelta(days=days)))
 
+app.include_router(portal.router(require, staff, check))
 app.include_router(project_router(require, staff, check))
 app.include_router(seo_router(staff, assigned, check))
 app.include_router(tracking.router(staff, assigned, check_task))

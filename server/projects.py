@@ -18,7 +18,7 @@ content = Table("content", db.meta,
     Column("client", Integer, ForeignKey("clients.id"), index=True),
     Column("title", String), Column("keyword", String), Column("deadline", Date),
     Column("status", Integer), Column("target", String), Column("document", String),
-    Column("body", String), Column("brief", JSON), Column("revision", Integer, nullable=False, default=1))
+    Column("body", String), Column("brief", JSON), Column("decision", JSON(none_as_null=True)), Column("revision", Integer, nullable=False, default=1))
 
 urls = Table("project_urls", db.meta,
     Column("id", Integer, primary_key=True),
@@ -197,6 +197,10 @@ def update(conn, table, cid, item, data):
         raise HTTPException(409)
     return revision + 1
 
+def shared_content():
+    c = content.c
+    return or_(c.status.in_([3,4]), c.decision.is_not(None))
+
 def router(require, staff, check):
     routes = APIRouter(prefix="/api/projects/{cid}")
 
@@ -259,7 +263,7 @@ def router(require, staff, check):
                 raise HTTPException(409)
 
     @routes.get("/links")
-    def links(cid: int, user=Depends(require)):
+    def links(cid: int, user=Depends(staff)):
         with db.engine.connect() as conn:
             project = check(conn, user, cid)
             overrides = dict(conn.execute(select(shortcuts.c.tool, shortcuts.c.url)
@@ -292,13 +296,13 @@ def router(require, staff, check):
     @routes.get("/list/{kind}")
     def listing(cid: int, kind: Literal["content", "urls"], q: str = Query("", max_length=300),
                 page: int = Query(1, ge=1), status: int = Query(-1, ge=-1, le=11),
-                period: Period = "", user=Depends(require)):
+                period: Period = "", user=Depends(staff)):
         with db.engine.connect() as conn:
             check(conn, user, cid)
             if kind == "content":
                 c = content.c
                 stage = stage_column(c.status, CONTENT_ALIASES)
-                query = select(c.id, c.title, stage, c.keyword, c.deadline, c.target, c.revision,
+                query = select(c.id, c.title, c.decision, stage, c.keyword, c.deadline, c.target, c.revision,
                                c.brief["period"].as_string().label("period"), c.brief["kind"].as_string().label("kind"))
                 if status >= 0:
                     query = query.where(stage == stage_id(status, CONTENT_ALIASES))
@@ -336,6 +340,15 @@ def router(require, staff, check):
     def details(cid: int, kind: Literal["content", "urls"], item: int, user=Depends(require)):
         with db.engine.connect() as conn:
             check(conn, user, cid)
+            if user.role == "client":
+                if kind != "content":
+                    raise HTTPException(403)
+                c = content.c
+                row = conn.execute(select(c.id, c.title, c.body, c.document, c.target, c.revision,
+                    c.status, c.decision).where(c.id == item, c.client == cid, shared_content())).mappings().first()
+                if not row:
+                    raise HTTPException(404)
+                return dict(row)
             table = content if kind == "content" else urls
             result = dict(lookup(conn, table, cid, item))
             if kind == "content":
@@ -356,8 +369,12 @@ def router(require, staff, check):
             if data.document:
                 data.document = normalize(data.document)
             if item is not None:
-                return update(conn, content, cid, item, data.model_dump(
-                    exclude={"brief"} if data.brief is None else set()))
+                current = lookup(conn, content, cid, item, lock=True)
+                values = data.model_dump(exclude={"brief"} if data.brief is None else set())
+                if (data.status not in (current.status, 4) or data.status == 3 or
+                        any(values[k] != current[k] for k in ("body", "title", "document", "target"))):
+                    values["decision"] = None
+                return update(conn, content, cid, item, values)
             return conn.execute(content.insert().values(client=cid, **data.model_dump(
                 exclude={"revision"}))).inserted_primary_key[0]
 
@@ -382,7 +399,7 @@ def router(require, staff, check):
             return update(conn, urls, cid, item, data.model_dump(exclude_none=True))
 
     @routes.post("/urls/{item}/comments")
-    def comment(cid: int, item: int, data: Note, user=Depends(require)):
+    def comment(cid: int, item: int, data: Note, user=Depends(staff)):
         with db.engine.begin() as conn:
             check(conn, user, cid)
             lookup(conn, urls, cid, item, lock=True)

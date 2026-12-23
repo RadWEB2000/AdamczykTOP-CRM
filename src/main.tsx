@@ -35,6 +35,7 @@ import {
 } from "lucide-react";
 import {
   roleName,
+  positionNames,
   type Session,
   type Workspace,
   type User,
@@ -59,7 +60,8 @@ import { Trend, Donut, SourceChart } from "./charts";
 import { ClientTabs, Shortcuts, Records } from "./projects";
 import { Reports } from "./reports";
 import { Dialog } from "./Dialog";
-import { Brand } from "./Brand";
+import { Portal } from "./Portal";
+import { Brand, CompanyLogo } from "./Brand";
 import { CompanySwitch } from "./CompanySwitch";
 import { Changelog, VersionButton } from "./releases";
 import {
@@ -80,6 +82,7 @@ import "./seo.css";
 import { TimeProvider, ActiveTimer } from "./tracking";
 import "./tracking.css";
 import "./work.css";
+import "./portal.css";
 import { Analytics } from "./analytics";
 import { Offers } from "./offers";
 const seoPages = ["content", "backlinks", "tools", "offers"];
@@ -198,7 +201,7 @@ function Root() {
     document.documentElement.lang = lang;
     localStorage.lang = lang;
   }, [lang]);
-  if (!session) return <div className="center">{error || <Brand />}</div>;
+  if (!session) return <div className="center">{error || "…"}</div>;
   return (
     <>
       {session.user ? (
@@ -251,6 +254,7 @@ function CRM({
     [days, period] = useState(30),
     [modal, show] = useState<Modal>(),
     [mobile, toggle] = useState(false),
+    [portalMenu, setPortalMenu] = useState<HTMLElement | null>(null),
     [small, collapse] = useState(false);
   const [route, go] = useState(location.hash.slice(1) || "home"),
     [query, search] = useState("");
@@ -259,11 +263,17 @@ function CRM({
     [busy, wait] = useState(false),
     [version, reload] = useState(0);
   const [path, id, subview] = route.split("/");
-  const tab =
-    subview === "tasks" ||
-    subview === "content" ||
-    subview === "urls" ||
-    (!external && (subview === "analytics" || subview === "backlinks"))
+  const tab = external
+    ? path === "client" &&
+      ["activity", "content", "changes", "chat", "knowledge"].includes(subview)
+      ? subview
+      : ""
+    : subview === "portal" ||
+        subview === "tasks" ||
+        subview === "content" ||
+        subview === "urls" ||
+        subview === "analytics" ||
+        subview === "backlinks"
       ? subview
       : "";
   const page = external
@@ -282,7 +292,15 @@ function CRM({
           ].includes(path)
         ? path
         : "home";
-  const cid = user.client || (page === "client" ? Number(id) : 0);
+  const cid = external
+    ? path === "client" && data?.clients.some((c) => c.id === Number(id))
+      ? Number(id)
+      : (data?.clients.find((c) => c.id === user.client)?.id ??
+        data?.clients[0]?.id ??
+        0)
+    : page === "client"
+      ? Number(id)
+      : 0;
   const client = data?.clients.find((c) => c.id === cid);
   const section = page === "client" && !external ? "clients" : page;
   useEffect(() => {
@@ -512,7 +530,11 @@ function CRM({
       window.scrollTo(0, 0);
     };
     function key(e: KeyboardEvent) {
-      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "k") {
+      if (
+        !external &&
+        (e.ctrlKey || e.metaKey) &&
+        e.key.toLowerCase() === "k"
+      ) {
         e.preventDefault();
         open({ kind: "search" });
       }
@@ -545,7 +567,10 @@ function CRM({
   }, [version]);
   useEffect(() => {
     let current = true;
-    if (["client", "home", "clients"].includes(page)) {
+    if (
+      ["client", "home", "clients"].includes(page) &&
+      (!external || (cid && !tab))
+    ) {
       showReport(undefined);
       api<Report>(
         "report?days=" +
@@ -560,7 +585,7 @@ function CRM({
     return () => {
       current = false;
     };
-  }, [filter, cid, days, version, page]);
+  }, [filter, cid, days, version, page, external && tab]);
   useEffect(() => {
     if (!data || matchMedia("(prefers-reduced-motion: reduce)").matches) return;
     const ctx = gsap.context(() => {
@@ -579,7 +604,10 @@ function CRM({
     });
     return () => ctx.revert();
   }, [route, !!data, !!report]);
-  if (!data) return <div className="center">{error || <Brand />}</div>;
+  if (!data)
+    return (
+      <div className="center">{error || (external ? "…" : <Brand />)}</div>
+    );
   const projects = data.clients.filter((c) => !filter || c.company === filter);
   const ids = new Set(projects.map((c) => c.id));
   const selectedClient =
@@ -631,6 +659,14 @@ function CRM({
         )}
       </p>
     );
+  const menuTitle = t(
+    "Menu główne",
+    "Main menu",
+    "Menú principal",
+    "Hauptmenü",
+    "Meniu principal",
+  );
+  const domainsTitle = t("Domeny", "Domains", "Dominios", "Domains", "Domenii");
   const menu = nav.filter(([key]) =>
     external
       ? key === "client"
@@ -649,6 +685,7 @@ function CRM({
     </button>
   );
   const actions = { t, lang, save, busy, data, user };
+  const position = data.users.find((u) => u.email === user.email)?.position;
   const seoProps = {
     t,
     lang,
@@ -665,6 +702,25 @@ function CRM({
     month: "long",
     year: "numeric",
   });
+  const charts =
+    report && report.totals.every((row) => row.client === cid) ? (
+      <>
+        <SourceChart
+          source="gsc"
+          active={gscMetrics}
+          setActive={setGscMetrics}
+          {...{ report, t, lang, days }}
+        />
+        <SourceChart
+          source="ga"
+          active={gaMetrics}
+          setActive={setGaMetrics}
+          {...{ report, t, lang, days }}
+        />
+      </>
+    ) : (
+      <div className="loading" />
+    );
   const showTask = page === "board" || page === "home" || page === "client";
   const matches = (s: string) => s.toLowerCase().includes(query.toLowerCase());
   return (
@@ -683,8 +739,14 @@ function CRM({
         )}
         <aside>
           <div className="split">
-            <button onClick={() => navigate("home")}>
-              <Brand />
+            <button
+              onClick={() => navigate(external ? "client/" + cid : "home")}
+            >
+              {external && client ? (
+                <CompanyLogo company={client.company} />
+              ) : (
+                <Brand />
+              )}
             </button>
             <button
               className="plain collapse"
@@ -696,21 +758,37 @@ function CRM({
           </div>
 
           <div className="sidebar-links">
-            <nav>
-              <h4>
-                {t(
-                  "Menu główne",
-                  "Main menu",
-                  "Menú principal",
-                  "Hauptmenü",
-                  "Meniu principal",
-                )}
-              </h4>
-              {menu
-                .filter((n) => n[0] !== "access" && !seoPages.includes(n[0]))
-                .map(navLink)}
+            <nav aria-label={external ? domainsTitle : menuTitle}>
+              <h4>{external ? domainsTitle : menuTitle}</h4>
+              {external
+                ? data.clients.map((site) => (
+                    <button
+                      key={site.id}
+                      title={site.domain}
+                      className={
+                        "domain-nav " + (site.id === cid ? "active" : "")
+                      }
+                      aria-current={site.id === cid ? "page" : undefined}
+                      onClick={() =>
+                        navigate("client/" + site.id + (tab ? "/" + tab : ""))
+                      }
+                    >
+                      <Globe />
+                      <span>{site.domain}</span>
+                    </button>
+                  ))
+                : menu
+                    .filter(
+                      (n) => n[0] !== "access" && !seoPages.includes(n[0]),
+                    )
+                    .map(navLink)}
             </nav>
-            {!external && (
+            {external ? (
+              <nav className="portal-nav" aria-label={menuTitle}>
+                <h4>{menuTitle}</h4>
+                <div ref={setPortalMenu} />
+              </nav>
+            ) : (
               <nav className="seo-nav" aria-label="SEO">
                 <h4>SEO</h4>
                 {menu.filter(([key]) => seoPages.includes(key)).map(navLink)}
@@ -728,11 +806,13 @@ function CRM({
               </button>
             </nav>
           </div>
-          <VersionButton
-            t={t}
-            email={user.email}
-            open={() => open({ kind: "changelog" })}
-          />
+          {!external && (
+            <VersionButton
+              t={t}
+              email={user.email}
+              open={() => open({ kind: "changelog" })}
+            />
+          )}
         </aside>
         <div className="navbar" role="toolbar" aria-label="CRM">
           <button
@@ -751,24 +831,33 @@ function CRM({
               onChange={switchCompany}
             />
           )}
-          <button
-            className="search"
-            aria-label={find}
-            onClick={() => open({ kind: "search" })}
-          >
-            <Search size={17} />
-            <span>{find}...</span>
-            <kbd>Ctrl K</kbd>
-          </button>
-          {!external && <ActiveTimer tasks={data.tasks} open={openTask} />}
-          <button
-            className="circle bell"
-            onClick={() => open({ kind: "bell" })}
-            aria-label={bell}
-          >
-            <Bell size={19} />
-            {!!due.length && <i />}
-          </button>
+          {external ? (
+            <span className="row portal-name">
+              <Globe size={17} />
+              {client?.domain}
+            </span>
+          ) : (
+            <>
+              <button
+                className="search"
+                aria-label={find}
+                onClick={() => open({ kind: "search" })}
+              >
+                <Search size={17} />
+                <span>{find}...</span>
+                <kbd>Ctrl K</kbd>
+              </button>
+              <ActiveTimer tasks={data.tasks} open={openTask} />
+              <button
+                className="circle bell"
+                onClick={() => open({ kind: "bell" })}
+                aria-label={bell}
+              >
+                <Bell size={19} />
+                {!!due.length && <i />}
+              </button>
+            </>
+          )}
 
           <button
             className="user"
@@ -783,7 +872,9 @@ function CRM({
             <span>
               {user.name}
               <small>
-                {roleName(t, user.role)}
+                {position && user.role === "staff"
+                  ? positionNames(t)[position]
+                  : roleName(t, user.role)}
                 {session.demo ? " · Demo" : ""}
               </small>
             </span>
@@ -931,23 +1022,30 @@ function CRM({
             </header>
           )}
 
-          {client && <SiteStack client={client} t={t} />}
-          {client && (
+          {client && !external && <SiteStack client={client} t={t} />}
+          {client && !external && (
             <ClientTabs
               t={t}
               tab={tab}
               taskCount={tasks.length}
-              readOnly={external}
               change={(s) =>
                 navigate("client/" + client.id + (s ? "/" + s : ""))
               }
             />
           )}
-          {client && tab === "tasks" ? (
+          {client && (external || tab === "portal") ? (
+            <Portal
+              key={client.id}
+              {...{ client, t, lang, external, tab, portalMenu }}
+              change={(s) => navigate("client/" + cid + (s ? "/" + s : ""))}
+            >
+              {charts}
+            </Portal>
+          ) : client && tab === "tasks" ? (
             <ClientTasks
               key={client.id}
               {...{ tasks, t, lang, openTask }}
-              users={external ? undefined : data.users}
+              users={data.users}
             />
           ) : client && tab === "backlinks" ? (
             <SeoList
@@ -969,26 +1067,7 @@ function CRM({
               <div className={"dashboard" + (client ? " client-overview" : "")}>
                 {client ? (
                   <>
-                    <div className="client-reports">
-                      {report ? (
-                        <>
-                          <SourceChart
-                            source="gsc"
-                            active={gscMetrics}
-                            setActive={setGscMetrics}
-                            {...{ report, t, lang, days }}
-                          />
-                          <SourceChart
-                            source="ga"
-                            active={gaMetrics}
-                            setActive={setGaMetrics}
-                            {...{ report, t, lang, days }}
-                          />
-                        </>
-                      ) : (
-                        <div className="loading" />
-                      )}
-                    </div>
+                    <div className="client-reports">{charts}</div>
                     <Reports
                       key={"reports-" + client.id}
                       {...{ client, t, lang, readOnly: external }}
@@ -1019,7 +1098,7 @@ function CRM({
                 {client ? (
                   <CustomerDetails
                     {...actions}
-                    {...{ client, tasks, version, openTask }}
+                    {...{ client, tasks, openTask }}
                     sync={admin && !session.demo && !!(client.gsc || client.ga)}
                   />
                 ) : (

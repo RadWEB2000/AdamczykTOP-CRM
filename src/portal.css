@@ -1,0 +1,364 @@
+aside .firm-logo {
+  height: 28px;
+}
+aside .firm-logo img {
+  width: auto;
+  max-width: 145px;
+  max-height: 30px;
+}
+aside .firm-logo[data-company="Baltic Digital"] img {
+  width: 152px;
+}
+aside .firm-logo .brand {
+  font-size: 21px;
+  gap: 6px;
+}
+aside .firm-logo .brand svg {
+  width: 27px;
+}
+.portal-nav {
+  border-top: 1px solid var(--border);
+  margin-top: 18px;
+}
+.portal-nav h4 {
+  margin-top: 22px;
+}
+.portal-nav .active em {
+  color: var(--blue);
+  background: white;
+}
+nav .domain-nav.active,
+nav .domain-nav.active:hover {
+  background: #f5f6f9;
+  color: var(--ink);
+}
+.domain-nav span {
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+.domain-list {
+  max-height: 42vh;
+  overflow: auto;
+  min-width: 0;
+}
+.domain-list span,
+.access-list small {
+  overflow-wrap: anywhere;
+}
+.domain-list input {
+  flex-shrink: 0;
+}
+.portal-name {
+  margin-right: auto;
+  min-width: 0;
+  overflow-wrap: anywhere;
+  font-weight: 550;
+}
+.portal-name svg {
+  color: var(--blue);
+}
+.portal .portal-tabs {
+  gap: clamp(14px, 2vw, 32px);
+  flex-wrap: wrap;
+}
+.portal-tabs em {
+  font-size: 11px;
+}
+.portal .thread {
+  grid-column: auto;
+}
+.portal .activity,
+.review-detail,
+.reviews,
+.approval-note {
+  overflow-wrap: anywhere;
+}
+.contacts h2 {
+  margin-bottom: 5px;
+}
+.contacts > .row {
+  padding: 17px 0;
+  gap: 13px;
+}
+.contacts > .row + .row {
+  border-top: 1px solid var(--border);
+  padding-bottom: 0;
+}
+.contacts .grow {
+  display: grid;
+  gap: 5px;
+  overflow-wrap: anywhere;
+}
+.contacts small {
+  margin: 0;
+}
+.contacts .link {
+  font-size: 13px;
+  gap: 5px;
+  min-width: 0;
+}
+.initials {
+  display: grid;
+  place-items: center;
+  width: 42px;
+  height: 42px;
+  flex-shrink: 0;
+  border-radius: 50%;
+  background: #eef0ff;
+  color: #3444df;
+  font-weight: 650;
+}
+.contacts > .row:last-child .initials {
+  background: #ddf6f1;
+  color: #067864;
+}
+.portal .split,
+.chat .split,
+.review-detail .row {
+  flex-wrap: wrap;
+}
+.portal .activity > .row {
+  margin: 16px 0;
+}
+.activity select {
+  max-width: 240px;
+}
+.quiet {
+  color: var(--muted);
+  margin: 18px 0;
+  line-height: 1.55;
+}
+.portal-activity,
+.portal-chat {
+  align-items: start;
+}
+.chat {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  min-height: 290px;
+}
+.chat-switch {
+  display: flex;
+  gap: 3px;
+  background: #f4f5f8;
+  padding: 4px;
+  border-radius: 10px;
+}
+.chat-switch button {
+  gap: 6px;
+  padding: 8px 10px;
+  font-size: 12px;
+  font-weight: 550;
+  color: var(--muted);
+  border-radius: 8px;
+}
+.chat-switch [aria-pressed="true"] {
+  background: white;
+  color: var(--blue);
+  box-shadow: 0 1px 5px #12152710;
+}
+.private .chat-switch [aria-pressed="true"],
+.private > small {
+  color: #925119;
+}
+.private {
+  border-color: #f1d8b8;
+}
+.private .primary {
+  background: #915018;
+  border-color: #804514;
+}
+.chat .messages {
+  flex: 1;
+  min-height: 125px;
+  max-height: 340px;
+  overflow: auto;
+  overscroll-behavior: contain;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 4px;
+}
+.messages > small {
+  margin: auto;
+}
+.chat article {
+  padding: 11px 13px;
+  background: #f5f6f9;
+  border: 0;
+  border-radius: 12px 12px 12px 2px;
+  max-width: 89%;
+  width: fit-content;
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+.chat article.own {
+  align-self: flex-end;
+  background: var(--light);
+  border-radius: 12px 12px 2px;
+}
+.private article.own {
+  background: #fff3e5;
+}
+.chat article p {
+  margin: 5px 0 0;
+  line-height: 1.55;
+}
+.chat .btn {
+  padding: 0 12px;
+}
+.portal-chat .messages {
+  min-height: clamp(250px, 48vh, 650px);
+}
+.portal-overview .messages {
+  flex-basis: 0;
+  height: 0;
+}
+.review-row {
+  width: 100%;
+  text-align: left;
+  gap: 15px;
+  padding: 18px 0;
+  border-top: 1px solid var(--border);
+}
+.review-row:hover {
+  color: var(--blue);
+}
+.reviews .split {
+  margin-bottom: 18px;
+}
+.review-state {
+  font-size: 12px;
+  padding: 6px 10px;
+  background: #fef3db;
+  color: #905300;
+  border-radius: 8px;
+  font-weight: 550;
+}
+.review-state.approved {
+  background: #e2f6ec;
+  color: #00754a;
+}
+.review-state.returned {
+  background: #fff0ee;
+  color: #aa3030;
+}
+.review-state.live {
+  background: var(--light);
+  color: var(--blue);
+}
+.review-detail {
+  display: grid;
+  gap: 16px;
+  grid-template-columns: minmax(0, 1fr);
+}
+.review-detail .link {
+  display: inline-flex;
+  justify-self: start;
+  max-width: 100%;
+}
+.approval-note {
+  background: #f5f6f9;
+  padding: 14px;
+  border-radius: 10px;
+  line-height: 1.6;
+  white-space: pre-wrap;
+}
+dialog:has(.review-detail) {
+  width: min(760px, 94vw);
+}
+.portal [role="alert"],
+.chat [role="alert"] {
+  color: #b52f35;
+  margin-block: 8px;
+}
+.client-knowledge > .split {
+  margin-bottom: 16px;
+  flex-wrap: wrap;
+  overflow-wrap: anywhere;
+}
+.client-knowledge .library {
+  align-items: start;
+}
+.knowledge-index {
+  padding: 14px;
+  overflow-wrap: anywhere;
+}
+.knowledge-index h4 {
+  margin: 14px 12px 8px;
+  line-height: 1.45;
+}
+.knowledge-index .result {
+  line-height: 1.45;
+}
+.knowledge-empty {
+  display: grid;
+  place-items: center;
+  align-content: center;
+  gap: 12px;
+  min-height: 260px;
+  text-align: center;
+  overflow-wrap: anywhere;
+}
+.knowledge-empty svg {
+  color: var(--blue);
+}
+@media (max-width: 840px) {
+  .knowledge-index {
+    max-height: 35vh;
+    overflow: auto;
+  }
+  .client-knowledge .article {
+    padding: var(--pad);
+    min-height: 0;
+  }
+}
+@media (min-width: 841px) {
+  .portal-overview {
+    grid-template-rows: auto minmax(310px, 1fr) auto;
+  }
+  .portal-overview .contacts {
+    align-self: start;
+  }
+}
+@media (max-width: 840px) {
+  .portal .dashboard {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .portal-overview .messages {
+    height: auto;
+    flex-basis: 200px;
+  }
+}
+@media (max-width: 600px) {
+  .portal .portal-tabs {
+    gap: 8px;
+    justify-content: space-between;
+  }
+  .portal .portal-tabs button {
+    font-size: 12px;
+    gap: 3px;
+    padding: 8px 0 12px;
+    white-space: normal;
+    overflow-wrap: anywhere;
+  }
+  .portal-tabs svg {
+    display: none;
+  }
+  .portal-tabs em {
+    padding: 2px;
+    min-width: 15px;
+  }
+  .chat-switch button {
+    padding: 8px;
+    font-size: 11px;
+  }
+  .review-row {
+    gap: 7px;
+  }
+  .review-state {
+    max-width: 110px;
+  }
+}

@@ -142,6 +142,8 @@ test("admin can select several companies for staff", async ({ page }) => {
   await page.getByLabel("Baltic Digital").check();
   await expect(page.locator("dialog .primary")).toBeEnabled();
   await page.keyboard.press("Escape");
-  await page.getByRole("button", { name: "Firmy · Anna Nowak" }).click();
+  await page
+    .getByRole("button", { name: "Edytuj rolę i firmy · Anna Nowak" })
+    .click();
   await expect(page.locator("dialog input:checked")).toHaveCount(3);
 });

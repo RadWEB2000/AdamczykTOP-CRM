@@ -4,7 +4,13 @@ Panel SEO w React i TypeScript z API FastAPI. Serwer udostępnia gotową aplikac
 
 ## Demo lokalne
 
-W tym katalogu z przygotowanym środowiskiem uruchom w PowerShellu `./demo.ps1`. Otwórz [panel](http://127.0.0.1:8000). Jeśli już działa, wystarczy otworzyć adres. Serwer zajmuje port 8000 do przerwania przez Ctrl+C. Skrypt buduje brakujący katalog dist. Po zmianach we frontendzie wykonaj ponownie `npm.cmd run build`.
+W katalogu projektu z przygotowanym środowiskiem uruchom w PowerShellu
+
+```powershell
+.\start.cmd
+```
+
+Otwórz [panel](http://127.0.0.1:8000). Jeśli już działa, wystarczy otworzyć adres. Serwer zajmuje port 8000 do przerwania przez Ctrl+C. Skrypt buduje brakujący katalog dist. Po zmianach we frontendzie wykonaj ponownie `npm.cmd run build`.
 
 Pierwsze wejście w demo otwiera konto administratora. Kliknij profil w prawym górnym rogu i wybierz **Wyloguj się**, aby przejść na konto pracownika albo klienta. Klient demonstracyjny jest przypisany do Nordic Home. Dane demonstracyjne są syntetyczne. Zmiany pozostają w pliku `demo.sqlite`. Nie wpisuj tu prawdziwych danych klientów. Każdy z dostępem do serwera demo może wybrać rolę administratora.
 
@@ -16,27 +22,40 @@ Projekt sprawdzono na Windows z Pythonem 3.13, Node.js 24 i Chrome. Z katalogu p
 python -m venv .venv
 .\.venv\Scripts\python.exe -m pip install -r requirements.txt
 npm.cmd ci
-npm.cmd run build
-.\demo.ps1
+.\start.cmd
 ```
 
 Przy pracy nad frontendem pozostaw serwer FastAPI na porcie 8000 i w drugim terminalu uruchom `npm.cmd run dev`. Vite kieruje zapytania do API na port 8000.
 
 ## Dostęp i role
 
+W **Dostępach** administrator może wybrać **Rolę w zespole** przy zakładaniu konta lub kliknąć ołówek przy istniejącym koncie. Do wyboru są **CEO**, **Specjalista SEO**, **Opiekun klienta** i **Copywriter**. Wybierz **Nie przypisano**, aby usunąć rolę. Lista kont ma filtr ról.
+
+Rola opisuje obowiązki danej osoby we wszystkich przypisanych firmach. Dotyczy pracowników i administratorów. Uprawnieniami nadal sterują typ konta i lista firm. CEO z kontem pracownika nie otrzymuje dostępu do administracji. Przy wyborze opiekuna lub specjalisty SEO osoby z pasującą rolą są na początku listy. Zmiana roli nie zmienia przypisań do projektów i zadań.
+
 - Administrator zarządza adresami Google w zakładce **Dostępy**. Nadanie dostępu nie wysyła wiadomości. Usunięcie konta kończy jego sesje i przenosi zadania na administratora.
 - W **Dostępach** administrator zaznacza co najmniej jedną firmę przy dodawaniu pracownika. Ikona ołówka pozwala później zmienić przypisanie. Starsze konta pracowników przy pierwszym uruchomieniu zachowują wszystkie trzy firmy. Po zmianie dostęp jest sprawdzany przy kolejnych żądaniach API. Odśwież otwartą kartę, aby uaktualnić wcześniej pobrane dane.
 - Pracownik widzi klientów, raporty, komentarze i zadania przypisanych firm. Baza wiedzy i szablony są wspólne dla zespołu. Usunięcie dostępu do firmy zachowuje wcześniejsze przypisania zadań. W razie potrzeby administrator może zmienić wykonawcę.
 - Firma w górnym pasku i filtr firmy na tablicy zadań są zsynchronizowane. Dla jednej firmy panel wybiera ją automatycznie. **Tylko moje** ogranicza widok do zadań zalogowanego użytkownika we wszystkich statusach. Można łączyć ten tryb z wyborem firmy i klienta. Wybrana firma i tryb są pamiętane osobno dla każdego konta w przeglądarce.
-- Klient widzi jeden projekt, statystyki, osobę kontaktową, status i pełny opis każdego zadania w tym projekcie. Może czytać i publikować komentarze projektu. Zapisy wewnętrzne zespołu trzymaj w bazie wiedzy.
+- W panelu bocznym klient wybiera domenę i sekcję (Wyniki, Działania, Treści, Zgody, Baza wiedzy, Czat). Zmiana domeny zachowuje otwartą sekcję. Logo odpowiada firmie obsługującej wybraną domenę. Zadania, terminy, statusy podstron, skróty, wyszukiwarka i historia wersji są dostępne wyłącznie zespołowi.
 - Język interfejsu zmienia się w ustawieniach i zapisuje lokalnie w przeglądarce. Język kontaktu wybiera się w formularzu klienta. Treści wpisane przez użytkowników są wyświetlane w oryginale.
 - Ctrl+K otwiera wyszukiwanie. Kliknięcie karty wskaźnika zmienia wykres. W Kanbanie przeciągnij kartę do innej kolumny lub zmień jej status w edytorze. Baza wiedzy obsługuje foldery, strony Markdown i podgląd formatowania.
+
+## Panel klienta
+
+1. Dodaj każdą domenę jako osobny projekt w **Klientach**. W **Dostępach** zaznacz domeny przy tworzeniu konta klienta albo kliknij ołówek przy istniejącym koncie. Dotychczasowe konta zachowują swój projekt. Zmiany przypisań są sprawdzane przez API przy każdym żądaniu. Odśwież otwartą kartę, aby wczytać nową listę.
+2. W edycji projektu wybierz **Opiekuna klienta (Customer Service)** i **Specjalistę SEO**. Klient widzi ich imiona, nazwiska i służbowe adresy e-mail w sekcji **Twój zespół**.
+3. Na karcie projektu w zakładce **Panel klienta → Działania** wpisz podsumowanie i wybierz miesiąc. Dla każdej domeny można opublikować jeden opis miesięcznie, poprawić go lub usunąć. Opisy obsługują Markdown. Klient widzi również wyniki GSC, GA4 oraz raporty SEO.
+4. W **Planie treści** ustaw **Do akceptacji** lub **Opublikowane**. Udostępniasz tytuł, tekst, link do dokumentu i docelowy URL. Upewnij się, że klient ma uprawnienia do zewnętrznego dokumentu. Brief SEO pozostaje wewnętrzny. Klient może zaakceptować tekst lub poprosić o poprawki i dodać uwagi. Po decyzji artykuł trafia do grupy **Napisane** lub **Do poprawy**. Publikację oznacza zespół. Zmiana tekstu, tytułu, dokumentu lub URL w CRM usuwa decyzję dla poprzedniej wersji. Po zmianie dokumentu poza CRM ponownie ustaw **Do akceptacji**.
+5. W **Panel klienta → Zgody** opisz proponowaną zmianę. Klient może wyrazić zgodę albo odmówić. Decyzja zawiera podpis, datę i opcjonalne uwagi. Zespół może wycofać nierozpatrzoną propozycję. Zmiany na stronie wdraża zespół.
+6. W **Przeglądzie** projektu przełączaj czat między **Z klientem** i **Wewnętrzny**. Dawne komentarze projektu są w rozmowie z klientem. Wątek wewnętrzny należy do zespołu firmy przy danym projekcie. Po przeniesieniu projektu do innej firmy jej zespół nie widzi poprzedniego wątku wewnętrznego. Otwarty czat sprawdza nowe wiadomości co pięć sekund.
+7. W **Panel klienta → Baza wiedzy** wybierz **Nowa strona**, podaj tytuł, folder i tekst w Markdown. Przed publikacją sprawdź domenę i skorzystaj z podglądu. Po kliknięciu **Opublikuj** materiał od razu trafi do zakładki **Baza wiedzy** wszystkich kont z dostępem do tej domeny. Klienci mają dostęp do odczytu. Zespół obsługujący projekt może edytować lub usunąć materiał ołówkiem przy tytule. Dokumenty i szablony wewnętrzne są przechowywane oddzielnie. W demie Nordic Home są dwa przykładowe poradniki.
 
 ## Opiekun, technologie i onboarding
 
 W formularzu klienta wybierz **Opiekuna klienta** spośród osób mających dostęp do firmy. Nowy klient domyślnie otrzymuje jako opiekuna osobę, która go dodaje. Zadania trafiają do opiekuna lub, przy braku opiekuna, do osoby tworzącej zadanie. Można je ręcznie przydzielić komuś innemu. Zmiana opiekuna pozostawia przypisania wcześniejszych zadań. Odebranie dostępu do firmy usuwa daną osobę z pola opiekuna.
 
-Wpisz CMS i technologie oddzielone przecinkami. Ikony z podpisami są widoczne na karcie projektu także dla klienta. Dane uzupełnia zespół.
+Wpisz CMS i technologie oddzielone przecinkami. Ikony z podpisami są widoczne na karcie projektu w panelu zespołu. Dane uzupełnia zespół.
 
 Opcja **Dodaj brakujące zadania startowe** i wybrany termin tworzą cztery zadania z 40 punktami obejmującymi organizację współpracy, narzędzia Google, pozostałe narzędzia oraz audyty i analizy. Ponowne użycie pomija istniejące zadania startowe o tych samych tytułach. W szczegółach zadania rozwiń status punktu, aby dodać datę, link i komentarz. Zapisz zmiany przyciskiem **Zapisz**. Treść listy kontrolnej i czas pracy są wewnętrzne. Postęp zadań startowych na karcie klienta zależy od statusów czterech zadań.
 
@@ -54,7 +73,7 @@ Strzałki przy filtrach przewijają tablicę w poziomie. Możesz też przesuwać
 
 Zrealizowane i zamknięte zadania wliczają się do postępu klienta. Oba statusy są pomijane na liście otwartych zadań i w przypomnieniach. Zaznaczenie pola przy zadaniu na pulpicie oznacza je jako zrealizowane. Poprzednie statusy „Do zrobienia” i „Ukończone” zachowują swoje identyfikatory jako „Zaplanowane” i „Zrealizowane”.
 
-Na karcie klienta w sekcji **Zadania** zespół i klient widzą postęp zadań **Startowych** za cały okres współpracy oraz **Pakietu miesięcznego** według terminu zadania. Domyślnie wybrany jest bieżący miesiąc. Można też wybrać inny miesiąc, w którym są zadania pakietowe. Kliknij podsumowanie, aby zobaczyć zadania z danej grupy, a następnie **Pokaż wszystkie**, aby wrócić do pełnej listy.
+Na karcie klienta w sekcji **Zadania** zespół widzi postęp zadań **Startowych** za cały okres współpracy oraz **Pakietu miesięcznego** według terminu zadania. Domyślnie wybrany jest bieżący miesiąc. Można też wybrać inny miesiąc, w którym są zadania pakietowe. Kliknij podsumowanie, aby zobaczyć zadania z danej grupy, a następnie **Pokaż wszystkie**, aby wrócić do pełnej listy.
 
 Zespół ustawia **Kategorię** w formularzu zadania. Starsze zadania bez kategorii są traktowane jako **Bieżące**. Podobnie jak **Dodatkowe** pozostają na liście i na wykresie statusów, ale nie wpływają na te dwa podsumowania.
 
@@ -105,10 +124,10 @@ Wybierz **SEO → Generator ofert** (`/#offers`). Administrator i pracownicy wid
 ## Karta klienta
 
 - **Przegląd** zawiera dwa niezależne wykresy. W Google Search Console można wybierać kliknięcia, wyświetlenia, CTR i pozycję. W GA4 dostępne są sesje i kluczowe zdarzenia. Kliknij kafelki, aby przełączyć serie. Każda ma własną skalę. Mniejsza liczba pozycji jest wyżej. Przy trzech lub czterech seriach wartości odczytasz po wskazaniu dnia albo po ustawieniu fokusu na wykresie i naciśnięciu strzałki. Procent pod każdą wartością porównuje wynik z poprzednim okresem.
-- Ołówek przy **Szybkich linkach** pozwala przypisać konkretne projekty w Senuto, Ahrefs, Semrush, Google Drive, Search Console, Google Analytics, Tag Manager i Bing Webmaster Tools. Wpisz pełny adres HTTPS z domeny danej usługi. Wyczyszczenie pola przywraca adres domyślny. Konfiguracja integracji Google i linki są niezależne. Linki widzi też klient, więc wybieraj zasoby odpowiednie dla projektu.
+- Ołówek przy **Szybkich linkach** pozwala przypisać konkretne projekty w Senuto, Ahrefs, Semrush, Google Drive, Search Console, Google Analytics, Tag Manager i Bing Webmaster Tools. Wpisz pełny adres HTTPS z domeny danej usługi. Wyczyszczenie pola przywraca adres domyślny. Konfiguracja integracji Google i linki są niezależne. Szybkie linki są dostępne wyłącznie zespołowi.
 - **Plan treści** przechowuje tytuły, frazy, terminy publikacji, docelowe adresy, odnośniki do dokumentów oraz brief lub tekst. Etapy obejmują planowanie, pisanie, napisany tekst, akceptację i publikację. Status można zmienić w edycji wpisu. Lista umożliwia wyszukiwanie i filtrowanie.
 - **Podstrony** dodaje się ręcznie, do 500 wierszy w jednej operacji. Wklejaj pełne adresy z domeny projektu lub ścieżki zaczynające się od ukośnika. System pomija duplikaty oraz fragmenty po znaku #. Jeden błędny adres wstrzymuje zapis całej paczki. Po wybraniu wiersza uzupełnij proponowane meta title i meta description, dodaj własne pozycje, odhacz wykonane prace i wybierz **Zapisz**. Każda podstrona ma osobne komentarze, które wysyła się niezależnie od zapisu listy zmian.
-- Pracownicy przypisani do firmy i administrator zarządzają wpisami. Klient widzi także szkice, briefy, listy optymalizacji i komentarze we własnym projekcie. Może dodać komentarz do podstrony. Usunięcie podstrony z CRM usuwa jej lokalne komentarze. CRM nie wprowadza zmian na stronie WWW.
+- Pracownicy przypisani do firmy i administrator zarządzają wpisami. Szkice, briefy SEO, listy optymalizacji i komentarze do podstron pozostają wewnętrzne. Usunięcie podstrony z CRM usuwa jej lokalne komentarze. CRM nie wprowadza zmian na stronie WWW.
 
 ### Podgląd raportów SEO
 
@@ -153,5 +172,7 @@ Własne narzędzia SEO pozostają na kolejny etap. Za ruch interfejsu odpowiadaj
 .\.venv\Scripts\python.exe -m pytest -q
 npm.cmd test
 ```
+
+Pełny scenariusz czatu i zgód w Playwright wymaga osobnej, jednorazowej bazy demo i zmiennej `CRM_DISPOSABLE_DEMO=1`, ponieważ zachowuje wiadomości i decyzję.
 
 Testy API używają pamięciowej bazy SQLite oraz symulowanych odpowiedzi Google. Testy Playwright wymagają osobnego demo na 127.0.0.1:8000 (lub pod adresem z CRM_TEST_URL), oryginalnego zestawu przykładowych klientów i zainstalowanego Chrome. Tworzą i usuwają próbne zadanie oraz stronę bazy wiedzy. Zrzuty ekranu trafiają do `test-results`.

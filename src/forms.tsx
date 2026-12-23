@@ -13,6 +13,10 @@ import {
   type Task,
   type Lang,
   languages,
+  positionNames,
+  positionLabel,
+  noPosition,
+  teamMemberName,
   api,
   message,
   colors,
@@ -76,16 +80,18 @@ export function Submit({
   t,
   busy,
   remove,
+  label,
 }: {
   t: T;
   busy: boolean;
   remove?: () => void;
+  label?: string;
 }) {
   return (
     <div className="row submit">
       {remove && <Remove onRemove={remove} t={t} />}
       <button disabled={busy} className="btn primary">
-        {t("Zapisz", "Save", "Guardar", "Speichern", "Salvează")}
+        {label ?? t("Zapisz", "Save", "Guardar", "Speichern", "Salvează")}
       </button>
     </div>
   );
@@ -97,30 +103,55 @@ export function AccessForm({
   busy,
   item,
 }: Actions & { item?: Workspace["users"][number] }) {
-  const [role, set] = useState("staff");
+  const [role, set] = useState<string>(item?.role || "staff");
+  const [domains, setDomains] = useState(item?.domains || []);
+  const domainTitle = t("Domeny", "Domains", "Dominios", "Domains", "Domenii");
   const [firms, selectFirms] = useState(item?.companies || []);
+  const firmsChanged =
+    item &&
+    role === "staff" &&
+    (firms.length !== item.companies.length ||
+      firms.some((f) => !item.companies.includes(f)));
   const firmTitle = t("Firmy", "Companies", "Empresas", "Firmen", "Companii");
   return (
     <form
       onSubmit={(e) => {
         const f = fields(e);
-        if (item)
+        if (item && role === "client")
+          save("users/domains", { email: item.email, domains }, "PUT");
+        else if (item)
           save(
-            "users/companies",
-            { email: item.email, companies: firms },
+            "users/employee",
+            {
+              email: item.email,
+              position: f.position || null,
+              companies: firmsChanged ? firms : undefined,
+            },
             "PUT",
           );
         else
           save("users", {
             ...f,
+            position: role === "staff" ? f.position || null : undefined,
             companies: role === "staff" ? firms : [],
-            client: f.client ? +f.client : null,
+            domains: role === "client" ? domains : [],
           });
       }}
     >
       {item ? (
         <h2>
-          {firmTitle} · {item.name}
+          {role === "client"
+            ? domainTitle
+            : role === "admin"
+              ? "Administrator"
+              : t(
+                  "Pracownik",
+                  "Employee",
+                  "Empleado",
+                  "Mitarbeiter",
+                  "Angajat",
+                )}{" "}
+          · {item.name}
         </h2>
       ) : (
         <>
@@ -143,7 +174,13 @@ export function AccessForm({
             <input type="email" name="email" required />
           </label>
           <label>
-            {t("Rola", "Role", "Rol", "Rolle", "Rol")}
+            {t(
+              "Typ konta",
+              "Account type",
+              "Tipo de cuenta",
+              "Kontotyp",
+              "Tipul contului",
+            )}
             <select
               name="role"
               value={role}
@@ -162,6 +199,32 @@ export function AccessForm({
             </select>
           </label>
         </>
+      )}
+      {role !== "client" && (
+        <label>
+          {positionLabel(t)}
+          <select
+            name="position"
+            aria-label={positionLabel(t)}
+            defaultValue={item?.position || ""}
+          >
+            <option value="">{noPosition(t)}</option>
+            {Object.entries(positionNames(t)).map(([key, label]) => (
+              <option key={key} value={key}>
+                {label}
+              </option>
+            ))}
+          </select>
+          <small className="position-hint">
+            {t(
+              "Rola opisuje obowiązki. Nie zmienia uprawnień ani dostępu do firm.",
+              "This role describes responsibilities. It does not change permissions or company access.",
+              "El rol describe las funciones. No cambia los permisos ni el acceso a empresas.",
+              "Die Rolle beschreibt die Aufgaben. Rechte und Firmenzugriff bleiben unverändert.",
+              "Rolul descrie responsabilitățile. Permisiunile și accesul la firme rămân neschimbate.",
+            )}
+          </small>
+        </label>
       )}
       {role === "staff" && (
         <fieldset className="assign">
@@ -186,18 +249,39 @@ export function AccessForm({
         </fieldset>
       )}
       {role === "client" && (
-        <label>
-          {customer(t)}
-          <select required name="client">
-            {data.clients.map((c) => (
-              <option key={c.id} value={c.id}>
-                {c.name}
-              </option>
-            ))}
-          </select>
-        </label>
+        <fieldset className="assign domain-list">
+          <legend>{domainTitle}</legend>
+          {data.clients.map((c) => (
+            <label key={c.id} className="row">
+              <input
+                type="checkbox"
+                checked={domains.includes(c.id)}
+                onChange={(e) =>
+                  setDomains(
+                    e.target.checked
+                      ? [...domains, c.id]
+                      : domains.filter((id) => id !== c.id),
+                  )
+                }
+              />
+              <span>
+                {c.domain}
+                <small>
+                  {c.name} · {c.company}
+                </small>
+              </span>
+            </label>
+          ))}
+        </fieldset>
       )}
-      <Submit t={t} busy={busy || (role === "staff" && !firms.length)} />
+      <Submit
+        t={t}
+        busy={
+          busy ||
+          (role === "staff" && !firms.length) ||
+          (role === "client" && !domains.length)
+        }
+      />
     </form>
   );
 }
@@ -219,14 +303,30 @@ export function ClientForm({
 }) {
   const [firm, setFirm] = useState(c?.company || company || companies[0]);
   const [onboard, setOnboard] = useState(false);
-  const managers = data.users.filter(
+  const team = data.users.filter(
     (u) => u.role !== "client" && u.companies.includes(firm),
   );
+  const contacts = (preferred: "seo" | "account_manager") =>
+    [...team]
+      .sort(
+        (a, b) =>
+          Number(b.position === preferred) - Number(a.position === preferred),
+      )
+      .map((u) => (
+        <option key={u.email} value={u.email}>
+          {teamMemberName(t, u)}
+        </option>
+      ));
   return (
     <form
       onSubmit={(e) => {
         const f = fields(e);
-        save("clients", { ...c, ...f, manager: f.manager || null });
+        save("clients", {
+          ...c,
+          ...f,
+          manager: f.manager || null,
+          specialist: f.specialist || null,
+        });
       }}
     >
       <h2>
@@ -271,7 +371,7 @@ export function ClientForm({
         </label>
         <label>
           {t(
-            "Opiekun klienta",
+            "Opiekun klienta (Customer Service)",
             "Account manager",
             "Responsable",
             "Kundenbetreuer",
@@ -285,14 +385,27 @@ export function ClientForm({
             }
           >
             <option value="">—</option>
-            {managers.map((u) => (
-              <option key={u.email} value={u.email}>
-                {u.name}
-              </option>
-            ))}
+            {contacts("account_manager")}
           </select>
         </label>
       </div>
+      <label>
+        {t(
+          "Specjalista SEO",
+          "SEO specialist",
+          "Especialista SEO",
+          "SEO-Spezialist",
+          "Specialist SEO",
+        )}
+        <select
+          key={firm}
+          name="specialist"
+          defaultValue={c?.company === firm ? c.specialist || "" : ""}
+        >
+          <option value="">—</option>
+          {contacts("seo")}
+        </select>
+      </label>
       <div className="pair">
         <label>
           {t(
@@ -502,16 +615,7 @@ export function TaskForm({
   );
   const original = k?.client === selectedClient && k?.owner;
   const historical = original && !eligible.some((u) => u.email === original);
-  if (user.role === "client")
-    return (
-      <>
-        <h2>{k?.title}</h2>
-        <p>
-          {statusLabels(t)[k?.status || 0]} · {k?.due}
-        </p>
-        <Article text={task.body} />
-      </>
-    );
+  if (user.role === "client") return null;
   return (
     <form
       className="task-sheet"
@@ -663,7 +767,7 @@ export function TaskForm({
                   )}
                   {eligible.map((u) => (
                     <option value={u.email} key={u.email}>
-                      {u.name}
+                      {teamMemberName(t, u)}
                     </option>
                   ))}
                 </select>
@@ -729,11 +833,11 @@ export function TaskForm({
           )}
           <small>
             {t(
-              "Zadanie i opis są widoczne dla klienta.",
-              "The client can see this task and description.",
-              "El cliente ve la tarea y su descripción.",
-              "Der Kunde sieht Aufgabe und Beschreibung.",
-              "Clientul vede sarcina și descrierea.",
+              "Zadanie i opis widzi tylko zespół.",
+              "Only the team sees this task and description.",
+              "Solo el equipo ve esta tarea y su descripción.",
+              "Nur das Team sieht die Aufgabe und ihre Beschreibung.",
+              "Doar echipa vede sarcina și descrierea.",
             )}
           </small>
           {error && <p className="error">{error}</p>}
@@ -766,6 +870,40 @@ export function DocForm({
   save,
   busy,
 }: Actions & { item?: Doc; kind: Doc["kind"] }) {
+  return (
+    <PageEditor
+      t={t}
+      busy={busy}
+      kind={kind}
+      item={d}
+      folders={data.pages.map((page) => page.folder)}
+      submit={(fields) => save("pages", { id: d?.id, kind, ...fields })}
+      remove={d ? () => save("pages/" + d.id, undefined, "DELETE") : undefined}
+    />
+  );
+}
+
+type PageFields = Pick<Doc, "title" | "folder" | "body">;
+
+export function PageEditor({
+  t,
+  busy,
+  kind,
+  item: d,
+  folders,
+  domain,
+  submit,
+  remove,
+}: {
+  t: T;
+  busy: boolean;
+  kind: Doc["kind"];
+  item?: PageFields;
+  folders: string[];
+  domain?: string;
+  submit: (values: PageFields) => void;
+  remove?: () => void;
+}) {
   const [text, set] = useState(d?.body || ""),
     [preview, toggle] = useState(false);
   function insert(prefix: string, suffix = "") {
@@ -780,15 +918,28 @@ export function DocForm({
   }
   return (
     <form
-      onSubmit={(e) =>
-        save("pages", { id: d?.id, kind, body: text, ...fields(e) })
-      }
+      onSubmit={(e) => {
+        const { title, folder } = fields(e);
+        submit({ title, folder, body: text });
+      }}
     >
       <h2>
         {kind === "doc"
           ? t("Strona", "Page", "Página", "Seite", "Pagină")
           : t("Szablon", "Template", "Plantilla", "Vorlage", "Șablon")}
       </h2>
+      {domain && (
+        <small>
+          {t(
+            "Po zapisaniu stronę zobaczą klienci z dostępem do domeny",
+            "Saving shares this page with clients who have access to",
+            "Al guardar, verán la página los clientes con acceso a",
+            "Nach dem Speichern sichtbar für Kunden mit Zugriff auf",
+            "După salvare, pagina va fi vizibilă clienților cu acces la",
+          )}{" "}
+          <strong>{domain}</strong>.
+        </small>
+      )}
       <div className="pair">
         <label>
           {title(t)}
@@ -805,10 +956,11 @@ export function DocForm({
             required
             name="folder"
             list="folders"
+            maxLength={240}
             defaultValue={d?.folder || "SEO"}
           />
           <datalist id="folders">
-            {[...new Set(data.pages.map((d) => d.folder))].map((s) => (
+            {[...new Set(folders)].map((s) => (
               <option key={s}>{s}</option>
             ))}
           </datalist>
@@ -852,10 +1004,20 @@ export function DocForm({
         />
       )}
       <Submit
-        {...{ t, busy }}
-        remove={
-          d ? () => save("pages/" + d.id, undefined, "DELETE") : undefined
+        t={t}
+        busy={busy || (!!domain && !text.trim())}
+        label={
+          domain && !d
+            ? t(
+                "Opublikuj",
+                "Publish",
+                "Publicar",
+                "Veröffentlichen",
+                "Publică",
+              )
+            : undefined
         }
+        remove={remove}
       />
     </form>
   );

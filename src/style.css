@@ -1252,16 +1252,124 @@ details label {
   color: var(--blue);
   border-color: #b6bdf5;
 }
-.access-list .taskRow > span {
-  white-space: normal;
-  max-width: 38%;
-}
-.access-list .taskRow {
+.access-tools {
   flex-wrap: wrap;
+  margin-bottom: 20px;
 }
-.access-list .grow {
-  min-width: 120px;
-  white-space: normal;
+.access-tools h2 {
+  margin: 0;
+}
+.access-tools select {
+  max-width: 215px;
+}
+.access-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 1.15fr) minmax(130px, 0.8fr) minmax(
+      0,
+      1.5fr
+    ) 94px;
+  align-items: center;
+  gap: 16px;
+  padding: 18px 10px;
+}
+.access-columns {
+  padding-block: 12px;
+  background: #f6f7fa;
+  border-radius: 9px;
+  font-size: 12px;
+  font-weight: 550;
+  color: #62697b;
+}
+.access-person + .access-person {
+  border-top: 1px solid var(--border);
+}
+.access-person:last-child {
+  padding-bottom: 3px;
+}
+.access-person small {
+  margin-top: 4px;
+}
+.access-position,
+.access-scope {
+  font-size: 13px;
+}
+.access-position small:only-child {
+  margin: 0;
+  font-size: 13px;
+  color: var(--ink);
+}
+.access-scope {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 14px;
+}
+.access-scope span {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+.access-scope i {
+  width: 7px;
+  height: 7px;
+}
+.position {
+  display: inline-block;
+  background: var(--light);
+  color: #3443bb;
+  font-weight: 550;
+  font-size: 12px;
+  padding: 5px 9px;
+  border-radius: 8px;
+}
+.position[data-position="ceo"] {
+  background: #f0ebff;
+  color: #6138a5;
+}
+.position[data-position="account_manager"] {
+  background: #e2f6ef;
+  color: #006e4f;
+}
+.position[data-position="copywriter"] {
+  background: #fff1df;
+  color: #945113;
+}
+.position-hint {
+  margin-top: 7px;
+}
+@media (max-width: 740px) {
+  .access-columns {
+    display: none;
+  }
+  .access-person {
+    padding-inline: 0;
+    grid-template-columns: minmax(0, 1fr) auto;
+    gap: 10px 8px;
+  }
+  .access-actions {
+    grid-area: 1/2;
+  }
+  .access-position,
+  .access-scope {
+    grid-column: 1/-1;
+  }
+  .access-position {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+  }
+  .access-position small {
+    margin-top: 0;
+  }
+  .access-tools {
+    margin-bottom: 0;
+  }
+  .access-tools select {
+    max-width: none;
+  }
+  .access-actions .circle {
+    width: 36px;
+    height: 36px;
+  }
 }
 @media (max-width: 600px) {
   .firm-tabs {

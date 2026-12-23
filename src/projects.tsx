@@ -46,6 +46,7 @@ type Props = { t: T; lang: Lang; client: Client; readOnly: boolean };
 type Shortcut = { key: string; name: string; default: string; url: string };
 type Entry = { id: number; revision: number };
 export type Content = Entry & {
+  decision?: import("./model").Decision;
   brief?: Brief;
   title: string;
   keyword: string;
@@ -63,6 +64,7 @@ type Page = Entry & {
   comments: Comment[];
 };
 type RecordRow = Entry & {
+  decision?: import("./model").Decision;
   period?: string;
   kind?: string;
   title: string;
@@ -104,13 +106,13 @@ const formData = (e: FormEvent<HTMLFormElement>) => {
     string
   >;
 };
-const shared = (t: T) =>
+const internalOnly = (t: T) =>
   t(
-    "Widoczne dla klienta",
-    "Visible to client",
-    "Visible para el cliente",
-    "Für Kunden sichtbar",
-    "Vizibil pentru client",
+    "Tylko dla zespołu",
+    "Team only",
+    "Solo equipo",
+    "Nur für das Team",
+    "Doar echipa",
   );
 const addContent = (t: T) =>
   t(
@@ -248,7 +250,7 @@ export function Shortcuts({ t, client, readOnly }: Props) {
           >
             <h2>{title}</h2>
             <small>
-              {shared(t)} ·{" "}
+              {internalOnly(t)} ·{" "}
               {t(
                 "Wklej link HTTPS z danej usługi. Puste pole przywraca domyślny adres.",
                 "Use an HTTPS link from each service. Leave blank for the default.",
@@ -279,7 +281,6 @@ export function Shortcuts({ t, client, readOnly }: Props) {
 }
 
 export function ClientTabs({
-  readOnly,
   t,
   tab,
   taskCount,
@@ -288,7 +289,6 @@ export function ClientTabs({
   t: T;
   tab: string;
   taskCount: number;
-  readOnly: boolean;
   change: (tab: string) => void;
 }) {
   return (
@@ -323,23 +323,29 @@ export function ClientTabs({
             "analytics",
             t("Analityka", "Analytics", "Analítica", "Analysen", "Analiză"),
           ],
+          [
+            MessageSquare,
+            "portal",
+            t(
+              "Panel klienta",
+              "Client portal",
+              "Portal del cliente",
+              "Kundenportal",
+              "Portal client",
+            ),
+          ],
         ] as const
-      )
-        .filter(
-          ([, key]) =>
-            !readOnly || (key !== "analytics" && key !== "backlinks"),
-        )
-        .map(([Icon, value, label]) => (
-          <button
-            key={String(value)}
-            aria-pressed={tab === value}
-            onClick={() => change(String(value))}
-          >
-            <Icon size={16} />
-            {String(label)}
-            {value === "tasks" && <em>{taskCount}</em>}
-          </button>
-        ))}
+      ).map(([Icon, value, label]) => (
+        <button
+          key={String(value)}
+          aria-pressed={tab === value}
+          onClick={() => change(String(value))}
+        >
+          <Icon size={16} />
+          {String(label)}
+          {value === "tasks" && <em>{taskCount}</em>}
+        </button>
+      ))}
     </div>
   );
 }
@@ -550,7 +556,15 @@ export function Records(props: Props & { kind: Kind }) {
                       dayLabel(r.deadline, lang) + " " + r.deadline.slice(0, 4)}
                   </small>
                   <b className={"stage s" + byId.get(r.status)?.color}>
-                    {byId.get(r.status)?.name}
+                    {r.decision?.approved && r.status === 2
+                      ? t(
+                          "Zaakceptowano",
+                          "Approved",
+                          "Aprobado",
+                          "Freigegeben",
+                          "Aprobat",
+                        )
+                      : byId.get(r.status)?.name}
                   </b>
                 </>
               ) : (
@@ -779,6 +793,42 @@ export function ContentForm({
       }}
     >
       <h2>{v ? plan(t) : addContent(t)}</h2>
+      {v?.decision && (
+        <p className="approval-note">
+          <strong>
+            {v.decision.approved
+              ? t(
+                  "Zaakceptowano",
+                  "Approved",
+                  "Aprobado",
+                  "Freigegeben",
+                  "Aprobat",
+                )
+              : t(
+                  "Do poprawy",
+                  "Needs changes",
+                  "Por corregir",
+                  "Zu korrigieren",
+                  "De corectat",
+                )}
+          </strong>{" "}
+          · {v.decision.author} ·{" "}
+          {new Date(v.decision.created * 1000).toLocaleString()}
+          <br />
+          {v.decision.note}
+        </p>
+      )}
+      {["3", "4"].includes(values.status) && (
+        <small>
+          {t(
+            "Klient zobaczy tekst, dokument i adres docelowy. Wewnętrzne uwagi zapisz w briefie SEO.",
+            "The client will see the text, document and target URL. Keep internal notes in the SEO brief.",
+            "El cliente verá el texto, el documento y la URL. Usa el brief SEO para notas internas.",
+            "Text, Dokument und Ziel-URL sind für Kunden sichtbar. Interne Notizen gehören ins SEO-Briefing.",
+            "Clientul vede textul, documentul și URL-ul. Păstrează notele interne în brieful SEO.",
+          )}
+        </small>
+      )}
       <label>
         {t("Tytuł", "Title", "Título", "Titel", "Titlu")}
         <input name="title" defaultValue={v?.title} maxLength={300} required />
@@ -818,11 +868,11 @@ export function ContentForm({
       </label>
       <label>
         {t(
-          "Brief lub treść",
-          "Brief or content",
-          "Brief o contenido",
-          "Briefing oder Inhalt",
-          "Brief sau conținut",
+          "Tekst dla klienta",
+          "Client-facing text",
+          "Texto para el cliente",
+          "Text für den Kunden",
+          "Text pentru client",
         )}
         <textarea
           name="body"
@@ -832,7 +882,6 @@ export function ContentForm({
         />
       </label>
       <BriefFields {...{ t, brief, values }} set={setBrief} />
-      <small>{shared(t)}</small>
       <Submit {...{ t, busy, remove }} />
     </form>
   );
@@ -1041,7 +1090,7 @@ function PageForm({
               <Plus size={16} />
               {add}
             </button>
-            <small>{shared(t)}</small>
+            <small>{internalOnly(t)}</small>
             <Submit {...{ busy, t, remove }} />
           </>
         )}

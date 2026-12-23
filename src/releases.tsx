@@ -5,6 +5,52 @@ import { asDate, type Lang, type T } from "./model";
 // Add each new release at the top. The first entry drives both the footer and unread marker.
 const releases = [
   {
+    version: "1.1.2",
+    date: "2026-12-23",
+    changes: (t: T) => [
+      t(
+        "W Dostępach możesz przypisać i filtrować role w zespole. Rolę zobaczysz też przy wyborze opiekuna, specjalisty SEO i wykonawcy zadania.",
+        "Assign and filter team roles in Access. Roles also appear when selecting a manager, SEO specialist or task owner.",
+        "Asigna y filtra roles en Accesos. También aparecen al elegir gestor, especialista SEO o responsable de una tarea.",
+        "Unter Zugänge kannst du Teamrollen zuweisen und filtern. Rollen erscheinen auch bei der Auswahl von Ansprechpartnern und Aufgabenverantwortlichen.",
+        "Atribuie și filtrează rolurile echipei în Acces. Rolurile apar și la alegerea responsabilului, specialistului SEO sau executantului unei sarcini.",
+      ),
+    ],
+  },
+  {
+    version: "1.1.1",
+    date: "2026-12-23",
+    changes: (t: T) => [
+      t(
+        "W zakładce Panel klienta → Baza wiedzy możesz publikować poradniki dla wybranej domeny. Wewnętrzna baza zespołu pozostaje prywatna.",
+        "Publish guides for a domain in Client portal → Knowledge base. The team library stays private.",
+        "Publica guías para cada dominio en Portal del cliente → Base de conocimiento. La biblioteca interna sigue siendo privada.",
+        "Unter Kundenportal → Wissensdatenbank veröffentlichst du Anleitungen für die gewählte Domain. Die interne Wissensdatenbank bleibt privat.",
+        "Publică ghiduri pentru domeniul selectat în Portal client → Bază de cunoștințe. Biblioteca internă rămâne privată.",
+      ),
+    ],
+  },
+  {
+    version: "1.1.0",
+    date: "2026-12-23",
+    changes: (t: T) => [
+      t(
+        "W Dostępach przypiszesz klientowi kilka domen. W Panelu klienta opublikujesz opis miesiąca i zbierzesz zgody na zmiany. Teksty do akceptacji wybierzesz w Planie treści.",
+        "Assign domains in Access. Publish monthly updates and request approvals in the client portal. Share drafts from the content plan.",
+        "Asigna dominios en Accesos. Publica resúmenes y solicita aprobaciones en el portal. Comparte textos desde el plan.",
+        "Unter Zugänge lassen sich mehrere Domains zuweisen. Im Kundenportal teilst du Monatsberichte und holst Freigaben ein. Texte teilst du über den Redaktionsplan.",
+        "Alocă domenii în Acces. Publică rezumate și solicită aprobări în portalul clientului. Distribuie texte din plan.",
+      ),
+      t(
+        "W przeglądzie projektu znajdziesz osobne czaty z klientem i zespołem. Zadania są wewnętrzne.",
+        "Project overview now has separate team and client chats. Tasks are internal.",
+        "El resumen separa el chat interno del chat con el cliente. Las tareas son internas.",
+        "Die Übersicht trennt den Teamchat vom Kundenchat. Aufgaben bleiben intern.",
+        "În prezentare, chatul echipei este separat de cel cu clientul. Sarcinile sunt interne.",
+      ),
+    ],
+  },
+  {
     version: "1.0.5",
     date: "2026-12-22",
     changes: (t: T) => [
