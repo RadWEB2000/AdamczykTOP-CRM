@@ -5,6 +5,45 @@ import { asDate, type Lang, type T } from "./model";
 // Add each new release at the top. The first entry drives both the footer and unread marker.
 const releases = [
   {
+    version: "2.0.7",
+    date: "2026-12-24",
+    changes: (t: T) => [
+      t(
+        "Powiadomienia o terminach wyczyścisz jednym przyciskiem. Zadania zostają bez zmian, a powiadomienie wróci w dniu terminu lub po jego zmianie.",
+        "Clear deadline notifications with one button. Tasks stay unchanged, and a notification returns on the due date or when the date changes.",
+        "Borra las notificaciones de plazos con un botón. Las tareas no cambian y el aviso vuelve el día del plazo o si cambia la fecha.",
+        "Lösche Fristbenachrichtigungen mit einem Klick. Aufgaben bleiben unverändert, und der Hinweis kehrt am Fälligkeitstag oder bei geändertem Datum zurück.",
+        "Șterge notificările de termen cu un singur buton. Sarcinile rămân neschimbate, iar notificarea revine în ziua termenului sau dacă data se schimbă.",
+      ),
+    ],
+  },
+  {
+    version: "2.0.6",
+    date: "2026-12-24",
+    changes: (t: T) => [
+      t(
+        "Po otwarciu wyszukiwarki możesz od razu pisać. Tak samo działa tytuł nowego spotkania i wydarzenia.",
+        "Start typing as soon as search opens. The title of a new meeting or event works the same way.",
+        "Escribe en cuanto se abra la búsqueda. El título de una nueva reunión o evento funciona igual.",
+        "Nach dem Öffnen der Suche kannst du sofort tippen. Das gilt auch für den Titel neuer Besprechungen und Termine.",
+        "Poți scrie imediat ce se deschide căutarea. La fel funcționează și titlul unei întâlniri sau al unui eveniment nou.",
+      ),
+    ],
+  },
+  {
+    version: "2.0.5",
+    date: "2026-12-24",
+    changes: (t: T) => [
+      t(
+        "Skróty klawiszowe nie pojawiają się już po najechaniu na pozycje w menu bocznym. Pełną listę znajdziesz w Pomocy.",
+        "Keyboard shortcuts no longer appear when hovering over sidebar items. See Help for the full list.",
+        "Los atajos ya no aparecen al pasar el cursor por el menú lateral. La lista completa está en Ayuda.",
+        "Tastenkürzel erscheinen nicht mehr beim Überfahren des Seitenmenüs. Die vollständige Liste steht in der Hilfe.",
+        "Comenzile rapide nu mai apar la trecerea cursorului peste meniul lateral. Lista completă este în Ajutor.",
+      ),
+    ],
+  },
+  {
     version: "2.0.4",
     date: "2026-12-24",
     changes: (t: T) => [

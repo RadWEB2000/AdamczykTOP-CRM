@@ -16,6 +16,7 @@ import {
   Settings2,
   Search,
   Bell,
+  BellOff,
   Plus,
   CalendarDays,
   ChevronDown,
@@ -99,7 +100,6 @@ import {
   helpTitle,
   isTyping,
   pageKeys,
-  pageShortcut,
   searchShortcut,
 } from "./Help";
 const seoPages = ["content", "backlinks", "tools", "offers"];
@@ -267,6 +267,10 @@ function CRM({
     setFolded(next);
     localStorage.setItem(foldedKey, next.join(","));
   }
+  const clearedKey = "crm.alerts.cleared." + user.email;
+  const [cleared, setCleared] = useState(() =>
+    (localStorage.getItem(clearedKey) || "").split(",").filter(Boolean),
+  );
   const [boardClient, setBoardClient] = useState(0);
   const [gscMetrics, setGscMetrics] = useState([0, 1]);
   const [gaMetrics, setGaMetrics] = useState([4, 5]);
@@ -666,7 +670,20 @@ function CRM({
   const mine = tasks.filter(
     (k) => !isDone(k.status) && (external || k.owner === user.email),
   );
-  const due = mine.filter((k) => k.due <= iso());
+  // A cleared reminder returns when the deadline arrives or is changed.
+  const alertId = (k: Task) =>
+    [k.id, k.due, k.due <= iso() ? "due" : "soon"].join(":");
+  const alerts = mine.filter((k) => !cleared.includes(alertId(k)));
+  const due = alerts.filter((k) => k.due <= iso());
+  function clearAlerts() {
+    const known = new Set(data!.tasks.map(alertId));
+    const next = [
+      ...cleared.filter((a) => known.has(a)),
+      ...alerts.map(alertId),
+    ];
+    setCleared(next);
+    localStorage.setItem(clearedKey, next.join(","));
+  }
   const project = (id: number) => data.clients.find((c) => c.id === id)!;
   const openTask = (item?: Partial<Task>) => open({ kind: "task", item });
   const taskRows = (items: Task[]) =>
@@ -747,14 +764,13 @@ function CRM({
   const navLink = ([key, text, Icon]: (typeof nav)[number]) => (
     <button
       key={key}
-      title={[text, pageShortcut(key)].filter(Boolean).join(" · ")}
+      title={text}
       className={section === key ? "active" : ""}
       onClick={() => navigate(key)}
     >
       <Icon />
       <span>{text}</span>
       {key === "board" && !!mine.length && <em>{mine.length}</em>}
-      <kbd aria-hidden="true">{pageShortcut(key)}</kbd>
     </button>
   );
   shortcut.current = (e) => {
@@ -928,7 +944,7 @@ function CRM({
               </button>
               {menu.filter(([key]) => key === "access").map(navLink)}
               <button
-                title={helpTitle(t) + " · ?"}
+                title={helpTitle(t)}
                 aria-label={helpTitle(t)}
                 onClick={() => open({ kind: "help" })}
               >
@@ -1424,7 +1440,7 @@ function CRM({
               <>
                 <h2>{find}</h2>
                 <input
-                  autoFocus
+                  data-autofocus
                   placeholder={find + "…"}
                   value={query}
                   onChange={(e) => search(e.target.value)}
@@ -1478,7 +1494,31 @@ function CRM({
             {modal.kind === "bell" && (
               <>
                 <h2>{bell}</h2>
-                {taskRows(mine.slice(0, 15))}
+                {alerts.length ? (
+                  <>
+                    <button className="btn clear-alerts" onClick={clearAlerts}>
+                      <BellOff size={16} />
+                      {t(
+                        "Wyczyść powiadomienia",
+                        "Clear notifications",
+                        "Borrar notificaciones",
+                        "Benachrichtigungen löschen",
+                        "Șterge notificările",
+                      )}
+                    </button>
+                    {taskRows(alerts.slice(0, 15))}
+                  </>
+                ) : (
+                  <p className="empty">
+                    {t(
+                      "Brak powiadomień",
+                      "No notifications",
+                      "Sin notificaciones",
+                      "Keine Benachrichtigungen",
+                      "Nicio notificare",
+                    )}
+                  </p>
+                )}
               </>
             )}
             {modal.kind === "user" && (

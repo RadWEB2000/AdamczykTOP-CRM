@@ -444,6 +444,10 @@ nav em {
   margin-top: auto;
   padding-top: 34px;
 }
+.clear-alerts {
+  flex: none;
+  align-self: flex-start;
+}
 .changelog section {
   border-top: 1px solid var(--border);
   margin-top: 20px;

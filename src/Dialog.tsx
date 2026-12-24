@@ -11,6 +11,8 @@ export function Dialog({
   useEffect(() => {
     const el = ref.current!;
     el.showModal();
+    // showModal() focuses the close button, and React's autoFocus runs too early.
+    el.querySelector<HTMLElement>("[data-autofocus]")?.focus();
     return () => el.close();
   }, []);
   return (

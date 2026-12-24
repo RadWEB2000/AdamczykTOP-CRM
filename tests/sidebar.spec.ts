@@ -52,6 +52,8 @@ test("sidebar groups, footer and keyboard shortcuts", async ({ page }) => {
     await expect(page.locator("aside .active")).toHaveCount(1);
   }
   await page.locator(".nav-group button").nth(1).hover();
+  await expect(page.locator("aside kbd")).toHaveCount(0);
+  await expect(page.locator("aside [title*='Alt']")).toHaveCount(0);
   await page.waitForTimeout(500);
   await page.screenshot({ path: "test-results/sidebar.png" });
 
@@ -77,6 +79,7 @@ test("sidebar groups, footer and keyboard shortcuts", async ({ page }) => {
   ]) {
     await page.keyboard.press("Alt+Key" + key);
     await expect(page.locator("dialog h2")).toHaveText(title);
+    await expect(page.getByLabel("Tytuł")).toBeFocused();
     await page.keyboard.press("Escape");
     await expect(page.locator("dialog")).toHaveCount(0);
   }
@@ -89,7 +92,12 @@ test("sidebar groups, footer and keyboard shortcuts", async ({ page }) => {
   await expect(page.locator(".hub-menu")).toHaveCount(0);
   await page.keyboard.press("Escape");
   await page.keyboard.press("Control+KeyK");
-  await page.locator("dialog input").fill("kalendarz");
+  await expect(page.locator("dialog input")).toBeFocused();
+  await page.keyboard.press("Escape");
+  await page.locator(".navbar .search").click();
+  await expect(page.locator("dialog input")).toBeFocused();
+  await page.keyboard.type("kalendarz");
+  await expect(page.locator("dialog input")).toHaveValue("kalendarz");
   await page.locator("dialog input").press("Enter");
   await expect(page).toHaveURL(/#calendar$/);
   await page.locator(".side-foot button").first().click();

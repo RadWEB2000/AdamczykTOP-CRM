@@ -24,10 +24,6 @@ const pageKey = (page: string) =>
     .find((code) => pageKeys[code] === page)
     ?.replace(/Digit|Key/, "");
 
-export const pageShortcut = (page: string) => {
-  const key = pageKey(page);
-  return key && (mac ? "⌥" : "Alt ") + key;
-};
 export type CreateKind = "task" | "meeting" | "event";
 export const createKeys: Record<string, CreateKind> = {
   KeyN: "task",

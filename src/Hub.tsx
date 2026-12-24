@@ -194,7 +194,7 @@ function Editor({
         <label>
           Tytuł
           <input
-            autoFocus
+            data-autofocus
             required
             maxLength={200}
             value={e.title}
