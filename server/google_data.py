@@ -5,6 +5,17 @@ from google.oauth2.service_account import Credentials
 from google.auth.transport.requests import AuthorizedSession
 
 
+def sitemap_health(site):
+    credentials = Credentials.from_service_account_file(os.environ["GOOGLE_APPLICATION_CREDENTIALS"],
+        scopes=["https://www.googleapis.com/auth/webmasters.readonly"])
+    with AuthorizedSession(credentials) as session:
+        response = session.get("https://www.googleapis.com/webmasters/v3/sites/" +
+                               quote(site, safe="") + "/sitemaps", timeout=12)
+        response.raise_for_status()
+        maps = response.json().get("sitemap", [])
+        return tuple(sum(int(m.get(key, 0)) for m in maps) for key in ("errors", "warnings"))
+
+
 def fetch(client, start, end):
     credentials = Credentials.from_service_account_file(os.environ["GOOGLE_APPLICATION_CREDENTIALS"],
         scopes=["https://www.googleapis.com/auth/webmasters.readonly",

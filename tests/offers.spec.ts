@@ -44,7 +44,25 @@ test("proposal totals, PDF layout, saved records, filters and revisions", async 
     await expect(sheet.locator("[data-total=monthly]")).toHaveText(
       "2551,50 zł",
     );
-    await form.locator("textarea").fill("Test oferty SEO");
+    await form.locator("[name=notes]").fill("Test oferty SEO");
+    await form.locator(".offer-sections summary").click();
+    await form.getByLabel("Nagłówek 1").fill("Rekomendacja");
+    await form
+      .getByLabel("Treść oferty 1")
+      .fill("Rozpoczniemy od kategorii mebli.");
+    await form.getByLabel("Opis usługi 1").fill("Sprawdzimy linkowanie.");
+    await expect(sheet).toContainText("Rozpoczniemy od kategorii mebli.");
+    await page.getByRole("button", { name: "Wzór maila" }).click();
+    await expect(page.getByLabel("Temat", { exact: true })).toHaveValue(
+      label + " – nordichome.pl",
+    );
+    await expect(page.getByLabel("Treść wiadomości")).toHaveValue(/2551,50/);
+    await page
+      .getByLabel("Treść wiadomości")
+      .fill("Osobna wiadomość do odbiorcy");
+    await page.getByText("Wróć do oferty").click();
+    await expect(sheet).not.toContainText("Osobna wiadomość");
+    await form.locator(".offer-sections summary").click();
     for (const width of [1440, 1024, 390]) {
       await page.setViewportSize({ width, height: 980 });
       await page.waitForTimeout(380);
@@ -79,6 +97,15 @@ test("proposal totals, PDF layout, saved records, filters and revisions", async 
     await expect(sheet.locator("[data-total=monthly]")).toHaveText(
       "2551,50 zł",
     );
+    await expect(sheet).toContainText("Rekomendacja");
+    await expect(sheet).toContainText("Sprawdzimy linkowanie.");
+    await page.getByRole("button", { name: "Wzór maila" }).click();
+    await expect(page.getByLabel("Treść wiadomości")).toHaveValue(
+      "Osobna wiadomość do odbiorcy",
+    );
+    await page.getByText("Przywróć wzór z oferty").click();
+    await expect(page.getByLabel("Treść wiadomości")).toHaveValue(/2551,50/);
+    await page.getByText("Wróć do oferty").click();
     await price.first().fill("2500");
     await save.click();
     await expect(form.getByText("Zapisano", { exact: true })).toBeVisible();
@@ -101,5 +128,94 @@ test("proposal totals, PDF layout, saved records, filters and revisions", async 
           headers: { "X-CRM": "1" },
         });
     }
+  }
+});
+
+test("SEO package and direct PDF download", async ({ page }, testInfo) => {
+  await page.goto("/#offers");
+  const form = page.locator(".offer-layout");
+  await form.locator("[name=recipient]").fill("Pracownia Podłóg");
+  await form.locator("[name=domain]").fill("pracownia-podlog.example");
+  await form.locator(".offer-sections summary").click();
+  await form
+    .getByLabel("Nagłówek 1")
+    .fill("Od wyszukania podłogi do zamówienia próbki");
+  await form
+    .getByLabel("Treść oferty 1")
+    .fill(
+      "Proponujemy zacząć od desek dębowych i paneli winylowych. Osoba, która wpisuje w Google „deska dębowa na ogrzewanie podłogowe”, powinna trafić na pasujące modele, porównać parametry i od razu móc zamówić próbkę.",
+    );
+  await form.getByLabel("Nagłówek 2").fill("Pierwszy miesiąc");
+  await form
+    .getByLabel("Treść oferty 2")
+    .fill(
+      "Sprawdzimy, które kategorie Google pokazuje kupującym i czy filtry sklepu tworzą konkurujące ze sobą strony. Po audycie otrzymają Państwo listę poprawek i plan prac dla pierwszych 10 podstron.",
+    );
+  await form
+    .getByLabel("Treść oferty 3")
+    .fill(
+      "Uzupełnimy opisy kategorii o informacje o montażu, odporności na wilgoć i pielęgnacji. Z poradników poprowadzimy klientów wprost do produktów odpowiednich do ich pomieszczeń.",
+    );
+  await form
+    .getByLabel("Dodaj gotową sekcję")
+    .selectOption({ label: "Jak zmierzymy efekty" });
+  await expect(page.locator(".offer-sheet")).toContainText(
+    "Jak zmierzymy efekty",
+  );
+  await form
+    .getByLabel("Pakiet SEO", { exact: true })
+    .selectOption("No 2 E-com");
+  await expect(form.locator("[name=service]")).toHaveCount(2);
+  await expect(form.getByLabel("Opis usługi 2")).toHaveValue(
+    /20\s000 znaków.*10 podstron/,
+  );
+  await form.locator("[name=price]").first().fill("900");
+  await form.locator("[name=price]").last().fill("3800");
+  await form
+    .locator("[name=notes]")
+    .fill(
+      "Po akceptacji oferty ustalimy termin rozpoczęcia prac i dostęp do danych sklepu. Na pierwszym spotkaniu wybierzemy kolekcje, które mają największy potencjał sprzedaży.",
+    );
+  const file = page.waitForEvent("download");
+  await form.getByText("Pobierz PDF").click();
+  const pdf = await file;
+  expect(pdf.suggestedFilename()).toBe("Oferta-pracownia-podlog.example.pdf");
+  await pdf.saveAs(testInfo.outputPath("proposal.pdf"));
+  expect(await pdf.failure()).toBeNull();
+});
+
+test("long proposals and company branding", async ({ page }, testInfo) => {
+  await page.goto("/#offers");
+  const form = page.locator(".offer-layout");
+  await form.locator("[name=recipient]").fill("Klient");
+  await form.locator("[name=price]").first().fill("250");
+  await form.locator("[name=price]").last().fill("650");
+  await form.locator(".offer-sections summary").click();
+  await form.getByLabel("W górę 2").click();
+  await expect(form.locator(".offer-sheet h3").first()).toHaveText(
+    "Od czego zaczniemy",
+  );
+  await form.getByLabel("Usuń sekcję 2").click();
+  await form.getByText("Dodaj sekcję", { exact: true }).click();
+  await form.getByLabel("Nagłówek 3").fill("Harmonogram");
+  await form
+    .getByLabel("Treść oferty 3")
+    .fill(
+      "Opis planowanych działań i efektów. ".repeat(120) +
+        "Koniec harmonogramu.",
+    );
+  for (const company of ["3mindset", "Baltic Digital"]) {
+    await form
+      .getByRole("combobox", { name: "Firma", exact: true })
+      .selectOption(company);
+    await expect(form.locator(".offer-sheet img")).toHaveAttribute(
+      "alt",
+      company,
+    );
+    const download = page.waitForEvent("download");
+    await form.getByText("Pobierz PDF").click();
+    const pdf = await download;
+    await pdf.saveAs(testInfo.outputPath(company + ".pdf"));
+    expect(await pdf.failure()).toBeNull();
   }
 });

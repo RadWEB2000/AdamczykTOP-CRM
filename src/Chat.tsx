@@ -2,11 +2,17 @@ import { useState, useEffect, useRef } from "react";
 import { LockKeyhole, MessagesSquare, Send } from "lucide-react";
 import { api, message, type T, type Comment, type Lang } from "./model";
 
-type Props = { cid: number; external: boolean; t: T; lang: Lang };
+type Props = {
+  cid: number;
+  external: boolean;
+  t: T;
+  lang: Lang;
+  initialChannel?: Channel;
+};
 type Channel = "client" | "team";
 
-export function Chat({ cid, external, t, lang }: Props) {
-  const [channel, select] = useState<Channel>("client");
+export function Chat({ cid, external, t, lang, initialChannel }: Props) {
+  const [channel, select] = useState<Channel>(initialChannel || "client");
   const [draft, setDraft] = useState({ team: "", client: "" });
   const [busy, wait] = useState(false);
   const [error, fail] = useState("");
@@ -71,7 +77,10 @@ export function Chat({ cid, external, t, lang }: Props) {
               )}
         </small>
       )}
-      <Messages key={channel} {...{ cid, channel, version, t, lang }} />
+      <Messages
+        key={channel}
+        {...{ cid, channel, version, t, lang, external }}
+      />
       <form
         className="row"
         onSubmit={async (e) => {
@@ -132,17 +141,52 @@ export function Chat({ cid, external, t, lang }: Props) {
 }
 
 function Messages({
+  external,
   cid,
   channel,
   version,
   t,
   lang,
-}: Omit<Props, "external"> & { channel: Channel; version: number }) {
+}: Props & { channel: Channel; version: number }) {
   const [rows, set] = useState<Comment[]>(),
     [error, fail] = useState("");
   const box = useRef<HTMLDivElement>(null);
   const nearEnd = useRef(true);
   const latest = useRef(0);
+  useEffect(() => {
+    const boxEl = box.current;
+    const last = rows?.at(-1)?.id;
+    const lastMessage = boxEl?.lastElementChild;
+    if (external || !boxEl || !last || !lastMessage) return;
+    let sent = false;
+    let visible = false;
+    function acknowledge() {
+      if (sent || !visible || document.hidden || !boxEl) return;
+      if (boxEl.scrollHeight - boxEl.scrollTop - boxEl.clientHeight > 5) return;
+      sent = true;
+      api("overview/read/" + last, {}).catch((err) => {
+        sent = false;
+        fail(message(t, err));
+      });
+    }
+    const observer = new IntersectionObserver(
+      ([entry]) => {
+        visible = entry.isIntersecting;
+        acknowledge();
+      },
+      {
+        rootMargin: "-70px 0px 0px",
+      },
+    );
+    observer.observe(lastMessage);
+    boxEl.addEventListener("scroll", acknowledge);
+    document.addEventListener("visibilitychange", acknowledge);
+    return () => {
+      observer.disconnect();
+      boxEl.removeEventListener("scroll", acknowledge);
+      document.removeEventListener("visibilitychange", acknowledge);
+    };
+  }, [rows, external]);
   useEffect(() => {
     let current = true;
     let reading = false;

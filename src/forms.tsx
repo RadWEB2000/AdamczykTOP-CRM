@@ -102,11 +102,14 @@ export function AccessForm({
   t,
   busy,
   item,
-}: Actions & { item?: Workspace["users"][number] }) {
+  employeeCompany,
+}: Actions & { item?: Workspace["users"][number]; employeeCompany?: string }) {
   const [role, set] = useState<string>(item?.role || "staff");
   const [domains, setDomains] = useState(item?.domains || []);
   const domainTitle = t("Domeny", "Domains", "Dominios", "Domains", "Domenii");
-  const [firms, selectFirms] = useState(item?.companies || []);
+  const [firms, selectFirms] = useState(
+    item?.companies || (employeeCompany ? [employeeCompany] : []),
+  );
   const firmsChanged =
     item &&
     role === "staff" &&
@@ -157,13 +160,21 @@ export function AccessForm({
         <>
           {" "}
           <h2>
-            {t(
-              "Nadaj dostęp",
-              "Grant access",
-              "Dar acceso",
-              "Zugriff geben",
-              "Acordă acces",
-            )}
+            {employeeCompany !== undefined
+              ? t(
+                  "Dodaj pracownika",
+                  "Add employee",
+                  "Añadir empleado",
+                  "Mitarbeiter hinzufügen",
+                  "Adaugă angajat",
+                )
+              : t(
+                  "Nadaj dostęp",
+                  "Grant access",
+                  "Dar acceso",
+                  "Zugriff geben",
+                  "Acordă acces",
+                )}
           </h2>
           <label>
             {name(t)}
@@ -173,31 +184,35 @@ export function AccessForm({
             Google e-mail
             <input type="email" name="email" required />
           </label>
-          <label>
-            {t(
-              "Typ konta",
-              "Account type",
-              "Tipo de cuenta",
-              "Kontotyp",
-              "Tipul contului",
-            )}
-            <select
-              name="role"
-              value={role}
-              onChange={(e) => set(e.target.value)}
-            >
-              <option value="staff">
-                {t(
-                  "Pracownik",
-                  "Employee",
-                  "Empleado",
-                  "Mitarbeiter",
-                  "Angajat",
-                )}
-              </option>
-              <option value="client">{customer(t)}</option>
-            </select>
-          </label>
+          {employeeCompany !== undefined ? (
+            <input type="hidden" name="role" value="staff" />
+          ) : (
+            <label>
+              {t(
+                "Typ konta",
+                "Account type",
+                "Tipo de cuenta",
+                "Kontotyp",
+                "Tipul contului",
+              )}
+              <select
+                name="role"
+                value={role}
+                onChange={(e) => set(e.target.value)}
+              >
+                <option value="staff">
+                  {t(
+                    "Pracownik",
+                    "Employee",
+                    "Empleado",
+                    "Mitarbeiter",
+                    "Angajat",
+                  )}
+                </option>
+                <option value="client">{customer(t)}</option>
+              </select>
+            </label>
+          )}
         </>
       )}
       {role !== "client" && (
@@ -546,18 +561,19 @@ export function ClientForm({
           </label>
           <label>
             GA4 Property ID
-            <input
-              name="ga"
-              defaultValue={c?.ga}
-              pattern="[0-9]*"
-              placeholder="123456789"
-            />
+            <PropertyPicker value={c?.ga} />
           </label>
         </details>
       )}
       <Submit {...{ t, busy }} />
     </form>
   );
+}
+function PropertyPicker({value}:{value?:string}){
+ const [items,set]=useState<{name:string,id:string}[]>([]),[info,status]=useState("")
+ return <><input list="ga-options" name="ga" defaultValue={value} pattern="[0-9]*" placeholder="123456789"/>
+ <datalist id="ga-options">{items.map(p=><option key={p.id} value={p.id}>{p.name}</option>)}</datalist>
+ <button className="link" type="button" disabled={info==="…"} onClick={async()=>{status("…");try{const list=await api<typeof items>("google/properties");set(list);status(list.length?"Wybierz usługę w polu GA4":"Brak dostępnych usług")}catch{status("Sprawdź Analytics Admin API i dostęp konta usługi")}}}>Pobierz listę usług GA4</button><small>{info}</small></>
 }
 export function Article({ text }: { text: string }) {
   return (
@@ -577,6 +593,13 @@ export function TaskForm({
   busy,
 }: Actions & { item?: Partial<Task> }) {
   const [task, set] = useState({ title: k?.title || "", body: k?.body || "" });
+  const member =
+    !k?.id && k?.owner
+      ? data.users.find((u) => u.email === k.owner)
+      : undefined;
+  const availableClients = member
+    ? data.clients.filter((c) => member.companies.includes(c.company))
+    : data.clients;
   const [selectedClient, selectClient] = useState(
     k?.client || data.clients[0]?.id,
   );
@@ -724,15 +747,17 @@ export function TaskForm({
                   value={selectedClient}
                   onChange={(e) => {
                     const id = +e.target.value;
+                    const next = availableClients.find((c) => c.id === id);
                     selectClient(id);
                     assign(
-                      (k?.client === id && k.owner) ||
-                        data.clients.find((c) => c.id === id)?.manager ||
+                      member?.email ||
+                        (k?.client === id && k.owner) ||
+                        next?.manager ||
                         user.email,
                     );
                   }}
                 >
-                  {data.clients.map((c) => (
+                  {availableClients.map((c) => (
                     <option key={c.id} value={c.id}>
                       {c.name}
                     </option>

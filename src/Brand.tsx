@@ -13,7 +13,7 @@ export function Brand() {
   );
 }
 
-const logos: Record<string, string> = {
+export const logos: Record<string, string> = {
   "3mindset": "/3Mindset.png",
   "Baltic Digital": "/baltic-digital-dark.png",
 };

@@ -9,6 +9,7 @@ import {
   Link2,
   Wrench,
   UsersRound,
+  ContactRound,
   KanbanSquare,
   BookOpen,
   Files,
@@ -85,6 +86,8 @@ import "./work.css";
 import "./portal.css";
 import { Analytics } from "./analytics";
 import { Offers } from "./offers";
+import { Employees } from "./Employees";
+import { Overview } from "./Overview";
 const seoPages = ["content", "backlinks", "tools", "offers"];
 
 function Login({
@@ -262,7 +265,8 @@ function CRM({
     [error, fail] = useState(""),
     [busy, wait] = useState(false),
     [version, reload] = useState(0);
-  const [path, id, subview] = route.split("/");
+  const [path, id, subview, portalStart] = route.split("/");
+  const personal = !external && path === "home" && id !== "seo";
   const tab = external
     ? path === "client" &&
       ["activity", "content", "changes", "chat", "knowledge"].includes(subview)
@@ -288,6 +292,7 @@ function CRM({
             "doc",
             "template",
             "access",
+            "employees",
             ...seoPages,
           ].includes(path)
         ? path
@@ -373,6 +378,11 @@ function CRM({
         "Șabloane",
       ),
       Files,
+    ],
+    [
+      "employees",
+      t("Pracownicy", "Employees", "Empleados", "Mitarbeiter", "Angajați"),
+      ContactRound,
     ],
     [
       "content",
@@ -568,6 +578,7 @@ function CRM({
   useEffect(() => {
     let current = true;
     if (
+      !personal &&
       ["client", "home", "clients"].includes(page) &&
       (!external || (cid && !tab))
     ) {
@@ -585,7 +596,7 @@ function CRM({
     return () => {
       current = false;
     };
-  }, [filter, cid, days, version, page, external && tab]);
+  }, [filter, cid, days, version, page, personal, external && tab]);
   useEffect(() => {
     if (!data || matchMedia("(prefers-reduced-motion: reduce)").matches) return;
     const ctx = gsap.context(() => {
@@ -882,12 +893,21 @@ function CRM({
           </button>
         </div>
         <main>
-          {page === "offers" ? (
+          {page === "employees" ? (
+            <Employees
+              {...{ t, lang, projects, tasks, navigate, openTask, newTask }}
+              title={title!}
+              company={filter}
+              users={data.users}
+              me={user.email}
+              edit={admin ? (item) => open({ kind: "user", item }) : undefined}
+            />
+          ) : page === "offers" ? (
             <Offers
               key={filter}
               {...{ t, lang, projects, companies, leaveOffer }}
               company={filter}
-              brand={<Brand />}
+              author={user.name}
             />
           ) : page === "tools" ? (
             <SeoTools key={filter} {...seoProps} />
@@ -928,7 +948,30 @@ function CRM({
                 {client && <small>{client.domain}</small>}
               </div>
               <div className="actions row">
-                {["home", "clients", "client"].includes(page) &&
+                {page === "home" && (
+                  <button
+                    className="btn"
+                    onClick={() => navigate(personal ? "home/seo" : "home")}
+                  >
+                    {personal
+                      ? t(
+                          "Wyniki SEO",
+                          "SEO results",
+                          "Resultados SEO",
+                          "SEO-Ergebnisse",
+                          "Rezultate SEO",
+                        )
+                      : t(
+                          "Mój dzień",
+                          "My day",
+                          "Mi día",
+                          "Mein Tag",
+                          "Ziua mea",
+                        )}
+                  </button>
+                )}
+                {!personal &&
+                  ["home", "clients", "client"].includes(page) &&
                   !(client && tab) && (
                     <label className="select range">
                       <CalendarDays size={17} />
@@ -1033,9 +1076,30 @@ function CRM({
               }
             />
           )}
-          {client && (external || tab === "portal") ? (
+          {personal ? (
+            <Overview
+              key={filter}
+              {...{
+                t,
+                lang,
+                projects,
+                tasks,
+                navigate,
+                openTask,
+                session,
+                version,
+              }}
+              company={filter}
+              email={user.email}
+              board={() => {
+                toggleMe(true);
+                navigate("board");
+              }}
+            />
+          ) : client && (external || tab === "portal") ? (
             <Portal
-              key={client.id}
+              key={client.id + "-" + portalStart}
+              start={portalStart}
               {...{ client, t, lang, external, tab, portalMenu }}
               change={(s) => navigate("client/" + cid + (s ? "/" + s : ""))}
             >
@@ -1263,7 +1327,11 @@ function CRM({
               </>
             )}
             {modal.kind === "user" && (
-              <AccessForm {...actions} item={modal.item} />
+              <AccessForm
+                {...actions}
+                item={modal.item}
+                employeeCompany={page === "employees" ? filter : undefined}
+              />
             )}
             {modal.kind === "client" && (
               <ClientForm

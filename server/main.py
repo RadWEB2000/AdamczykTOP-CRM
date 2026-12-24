@@ -17,7 +17,8 @@ from google.oauth2 import id_token
 from google.auth.transport.requests import Request as GoogleRequest
 from .db import (engine, init, admin, demo, google_id, companies, clients, users,
                  sessions, tasks, pages, comments, daily, memberships, domains)
-from .google_data import fetch
+from .google_data import fetch, sitemap_health
+from . import overview, connectors
 from .projects import router as project_router
 from .seo import router as seo_router
 from . import tracking, offers, task_plans, portal
@@ -225,6 +226,8 @@ def revoke(email:str, user=Depends(administrator)):
         tracking.stop_for_user(db,email)
         db.execute(memberships.delete().where(memberships.c.email==email))
         db.execute(sessions.delete().where(sessions.c.email==email))
+        db.execute(overview.reads.delete().where(overview.reads.c.email==email))
+        db.execute(overview.goals.delete().where(overview.goals.c.email==email))
         db.execute(tasks.update().where(tasks.c.owner==email).values(owner=user.email))
         db.execute(clients.update().where(clients.c.manager==email).values(manager=None))
         db.execute(clients.update().where(clients.c.specialist==email).values(specialist=None))
@@ -288,6 +291,8 @@ def client(data:Client,user=Depends(staff)):
             if user.role!="admin":
                 raise HTTPException(403)
             db.execute(daily.delete().where(daily.c.client==data.id))
+            db.execute(overview.signals.delete().where(overview.signals.c.client==data.id,
+                       overview.signals.c.source=="sync"))
         if data.id is not None and old.company != data.company:
             tracking.stop_for_client(db, data.id)
         if data.id is None:
@@ -321,7 +326,16 @@ def sync_project(cid: int, days: int = 180):
         data=fetch(row,date.today()-timedelta(days=days),date.today()-timedelta(days=1))
     except Exception:
         logging.exception("Google sync failed for client %s",cid)
+        with engine.begin() as db:
+            overview.set_signal(db, cid, "sync", "import", "sync", "critical")
         raise HTTPException(502)
+    health = (0,0)
+    if row.gsc:
+        try:
+            health = sitemap_health(row.gsc)
+        except Exception:
+            logging.warning("Sitemap check failed for client %s",cid)
+            health = None
     with engine.begin() as db:
         current=db.execute(select(clients).where(clients.c.id==cid).with_for_update()).mappings().one()
         if (row.gsc,row.ga)!=(current.gsc,current.ga):
@@ -329,6 +343,13 @@ def sync_project(cid: int, days: int = 180):
         db.execute(daily.delete().where(daily.c.client==cid,daily.c.day>=data[0]["day"],
                                        daily.c.day<=data[-1]["day"]))
         db.execute(daily.insert(), data)
+        overview.set_signal(db, cid, "sync", "import")
+        overview.set_signal(db, cid, "sync", "sitemap")
+        if health is None:
+            overview.set_signal(db, cid, "sync", "sitemap", "unavailable", "warning")
+        elif any(health):
+            overview.set_signal(db, cid, "sync", "sitemap", f"{health[0]} / {health[1]}",
+                                "critical" if health[0] else "warning")
 
 class Task(Form):
     id:int|None=None
@@ -520,6 +541,8 @@ app.include_router(portal.router(require, staff, check))
 app.include_router(project_router(require, staff, check))
 app.include_router(seo_router(staff, assigned, check))
 app.include_router(tracking.router(staff, assigned, check_task))
+app.include_router(overview.router(staff, assigned, check, chat_channel))
+app.include_router(connectors.router(staff,administrator,check))
 
 if Path("dist/index.html").exists():
     app.mount("/",StaticFiles(directory="dist",html=True))

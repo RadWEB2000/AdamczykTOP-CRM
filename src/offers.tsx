@@ -1,9 +1,11 @@
-import { useState, useEffect, type ReactNode } from "react";
+import { useState, useEffect } from "react";
 import {
   ArrowLeft,
   ArrowRight,
   ChevronRight,
   Copy,
+  Download,
+  Mail,
   FolderOpen,
   Plus,
   Printer,
@@ -23,6 +25,15 @@ import {
   message,
 } from "./model";
 import { Dialog } from "./Dialog";
+import { CompanyLogo } from "./Brand";
+import { OfferEmail, Sections } from "./OfferEditors";
+import {
+  startingSections,
+  packages,
+  packageDescription,
+  type OfferContent,
+  type Proposal,
+} from "./offerContent";
 import { Remove } from "./forms";
 import { useRequest } from "./projects";
 import "./offers.css";
@@ -33,11 +44,12 @@ type Props = {
   projects: Client[];
   company: string;
   companies: string[];
-  brand: ReactNode;
+  author: string;
   leaveOffer: { current: (() => boolean) | null };
 };
 type Line = {
   service: string;
+  description?: string;
   quantity: number;
   price: string;
   period: "once" | "monthly";
@@ -50,11 +62,13 @@ type Draft = {
   expires: string;
   currency: string;
   lines: Line[];
+  content: OfferContent;
   notes: string;
   id?: number;
   revision?: number;
 };
-type Saved = Omit<Draft, "lines"> & {
+type Saved = Omit<Draft, "lines" | "content"> & {
+  content: OfferContent | null;
   id: number;
   revision: number;
   lines: (Omit<Line, "price"> & { price: number })[];
@@ -112,7 +126,7 @@ const catalog = (t: T) => [
     "once",
   ),
 ];
-function blank(company: string, t: T): Draft {
+function blank(company: string, t: T, author: string): Draft {
   return {
     company,
     title: t(
@@ -127,6 +141,7 @@ function blank(company: string, t: T): Draft {
     expires: shift(iso(), 14),
     currency: "PLN",
     lines: catalog(t).slice(0, 2),
+    content: { author, sections: startingSections(t) },
     notes: "",
   };
 }
@@ -267,12 +282,13 @@ export function Offers({
   projects,
   t,
   lang,
-  brand,
+  author,
   leaveOffer,
 }: Props) {
-  const initial = () => blank(company || companies[0], t);
+  const initial = () => blank(company || companies[0], t, author);
   const [draft, set] = useState<Draft>(initial),
     [archive, show] = useState(false),
+    [mail, showMail] = useState(false),
     [dirty, mark] = useState(false),
     [source, choose] = useState(0);
   const { busy, run, error, fail } = useRequest(t);
@@ -317,6 +333,31 @@ export function Offers({
     update({
       lines: d.lines.map((l, i) => (i === index ? { ...l, ...change } : l)),
     });
+  }
+  function updateContent(change: Partial<OfferContent>) {
+    update({ content: { ...d.content, ...change } });
+  }
+  const packageName = (name: string) =>
+    t("Pakiet SEO", "SEO package", "Paquete SEO", "SEO-Paket", "Pachet SEO") +
+    " " +
+    name;
+  function addPackage(name: string) {
+    const p = packages.find((p) => p.name === name);
+    if (!p) return;
+    const item = {
+      ...line(packageName(p.name)),
+      description: packageDescription(p, lang, t),
+    };
+    const empty = d.lines.findIndex(
+      (l) =>
+        l.service === catalog(t)[1].service &&
+        !l.price &&
+        !l.description &&
+        l.quantity === 1 &&
+        l.period === "monthly",
+    );
+    if (empty < 0) update({ lines: [...d.lines, item] });
+    else editLine(empty, item);
   }
   async function save() {
     const body = {
@@ -410,13 +451,50 @@ export function Offers({
   const stored = t("Zapisane", "Saved", "Guardadas", "Gespeichert", "Salvate");
   const total = (p: Line["period"]) =>
     d.lines.filter((l) => l.period === p).reduce((s, l) => s + value(l), 0);
-  const printLabel = t(
-    "Drukuj / PDF",
-    "Print / PDF",
-    "Imprimir / PDF",
-    "Drucken / PDF",
-    "Tipărire / PDF",
-  );
+  const printLabel = t("Drukuj", "Print", "Imprimir", "Drucken", "Tipărește");
+  const complete = (l: Line) =>
+    /^[0-9]{1,7}([.,][0-9]{1,2})?$/.test(l.price) && l.quantity > 0;
+  const proposal: Proposal = {
+    company: d.company,
+    recipient: d.recipient,
+    domain: d.domain,
+    title: d.title,
+    author: d.content.author,
+    validity: d.expires
+      ? expiry + " · " + asDate(d.expires).toLocaleDateString(lang)
+      : "",
+    sections: d.content.sections.filter((s) => s.body.trim()),
+    scope,
+    items: d.lines.map((l) => ({
+      name: l.service,
+      description: l.description || "",
+      detail:
+        (l.period === "once" ? once : monthly) +
+        " · " +
+        l.quantity +
+        " × " +
+        (complete(l) ? money(cents(l.price)) : "—"),
+      amount: complete(l) ? money(value(l)) : "—",
+    })),
+    totals: (["once", "monthly"] as const)
+      .filter((period) => d.lines.some((l) => l.period === period))
+      .map((period) => ({
+        period,
+        label: period === "once" ? once : monthly,
+        amount: d.lines.every((l) => l.period !== period || complete(l))
+          ? money(total(period))
+          : "—",
+      })),
+    tax: t(
+      "Wszystkie kwoty netto",
+      "All prices exclude tax",
+      "Importes sin impuestos",
+      "Alle Beträge netto",
+      "Toate prețurile sunt nete",
+    ),
+    terms,
+    notes: d.notes,
+  };
   return (
     <div className="offers">
       <header>
@@ -430,6 +508,20 @@ export function Offers({
           )}
         </h1>
         <div className="row">
+          <button
+            className="btn"
+            disabled={busy}
+            onClick={() => showMail(true)}
+          >
+            <Mail size={16} />
+            {t(
+              "Wzór maila",
+              "Email template",
+              "Plantilla de correo",
+              "E-Mail-Vorlage",
+              "Model de e-mail",
+            )}
+          </button>
           <button className="btn" disabled={busy} onClick={() => show(true)}>
             <FolderOpen size={16} />
             {stored}
@@ -451,8 +543,13 @@ export function Offers({
         onSubmit={(e) => {
           e.preventDefault();
           if (busy) return;
-          if ((e.nativeEvent as SubmitEvent).submitter?.id === "print-offer")
-            window.print();
+          const action = (e.nativeEvent as SubmitEvent).submitter?.id;
+          if (action === "print-offer") window.print();
+          else if (action === "download-offer")
+            run(async () => {
+              const { downloadOffer } = await import("./offerPdf");
+              await downloadOffer(proposal);
+            });
           else save();
         }}
       >
@@ -569,6 +666,21 @@ export function Offers({
                   onChange={(e) => update({ title: e.target.value })}
                 />
               </label>
+              <label className="wide">
+                {t(
+                  "Opiekun oferty",
+                  "Prepared by",
+                  "Preparado por",
+                  "Ansprechpartner",
+                  "Responsabil",
+                )}
+                <input
+                  name="author"
+                  maxLength={200}
+                  value={d.content.author}
+                  onChange={(e) => updateContent({ author: e.target.value })}
+                />
+              </label>
               <label>
                 {expiry}
                 <input
@@ -593,8 +705,42 @@ export function Offers({
               </label>
             </div>
           </section>
+          <Sections
+            sections={d.content.sections}
+            change={(sections) => updateContent({ sections })}
+            t={t}
+          />
           <section className="card">
             <h2>{scope}</h2>
+            <select
+              className="offer-package"
+              aria-label={t(
+                "Pakiet SEO",
+                "SEO package",
+                "Paquete SEO",
+                "SEO-Paket",
+                "Pachet SEO",
+              )}
+              value=""
+              disabled={d.lines.length >= 50}
+              onChange={(e) => addPackage(e.target.value)}
+            >
+              <option value="" disabled>
+                {t(
+                  "Wybierz pakiet SEO",
+                  "Choose SEO package",
+                  "Elegir paquete SEO",
+                  "SEO-Paket wählen",
+                  "Alege pachet SEO",
+                )}
+              </option>
+              {packages.map((p) => (
+                <option key={p.name} value={p.name}>
+                  {p.name}
+                  {p.budget && " · " + p.budget + " PLN"}
+                </option>
+              ))}
+            </select>
             <div className="offer-presets">
               {catalog(t).map((l) => (
                 <button
@@ -661,6 +807,32 @@ export function Offers({
                     <Trash2 size={15} />
                   </button>
                 </div>
+                <textarea
+                  className="wide"
+                  name="description"
+                  rows={l.description ? 2 : 1}
+                  maxLength={1200}
+                  aria-label={
+                    t(
+                      "Opis usługi",
+                      "Service description",
+                      "Descripción",
+                      "Beschreibung",
+                      "Descriere",
+                    ) +
+                    " " +
+                    (i + 1)
+                  }
+                  placeholder={t(
+                    "Co obejmuje usługa?",
+                    "What's included?",
+                    "¿Qué incluye?",
+                    "Was ist enthalten?",
+                    "Ce include?",
+                  )}
+                  value={l.description || ""}
+                  onChange={(e) => editLine(i, { description: e.target.value })}
+                />
                 <label>
                   {qty}
                   <input
@@ -720,6 +892,7 @@ export function Offers({
             <label className="offer-notes">
               {terms}
               <textarea
+                name="notes"
                 rows={4}
                 maxLength={8000}
                 value={d.notes}
@@ -761,11 +934,27 @@ export function Offers({
               <button
                 className="btn"
                 type="submit"
+                id="download-offer"
+                disabled={busy}
+              >
+                <Download size={16} />
+                {t(
+                  "Pobierz PDF",
+                  "Download PDF",
+                  "Descargar PDF",
+                  "PDF laden",
+                  "Descarcă PDF",
+                )}
+              </button>
+              <button
+                className="circle"
+                type="submit"
                 id="print-offer"
+                title={printLabel}
+                aria-label={printLabel}
                 disabled={busy}
               >
                 <Printer size={16} />
-                {printLabel}
               </button>
             </div>
           </div>
@@ -774,58 +963,52 @@ export function Offers({
               {error}
             </p>
           )}
-          <article className="card offer-sheet">
+          <article className="card offer-sheet" key={d.id}>
             <div className="split offer-head">
-              {brand}
-              {d.company !== "Adamczyk.TOP" && <span>{d.company}</span>}
+              <CompanyLogo company={proposal.company} />
+              <span>{proposal.validity}</span>
             </div>
             <div className="offer-hero">
-              <h2>{d.title}</h2>
-              <strong>{d.recipient || recipient}</strong>
-              {d.domain && <span>{d.domain}</span>}
-              <small>
-                {expiry} ·{" "}
-                {d.expires && asDate(d.expires).toLocaleDateString(lang)}
-              </small>
+              <h2>{proposal.title}</h2>
+              <strong>{proposal.recipient || recipient}</strong>
+              {proposal.domain && <span>{proposal.domain}</span>}
             </div>
-            <h3>{scope}</h3>
-            {d.lines.map((l, i) => (
+            {proposal.sections.map((s, i) => (
+              <section key={i}>
+                {s.heading && <h3>{s.heading}</h3>}
+                <p>{s.body}</p>
+              </section>
+            ))}
+            <h3>{proposal.scope}</h3>
+            {proposal.items.map((item, i) => (
               <div className="quote-item" key={i}>
                 <div>
-                  <b>{l.service}</b>
-                  <small>
-                    {l.period === "once" ? once : monthly} · {l.quantity} ×{" "}
-                    {money(cents(l.price))}
-                  </small>
+                  <b>{item.name}</b>
+                  {item.description && <p>{item.description}</p>}
+                  <small>{item.detail}</small>
                 </div>
-                <b>{money(value(l))}</b>
+                <b>{item.amount}</b>
               </div>
             ))}
             <div className="offer-totals">
-              {(["once", "monthly"] as const).map(
-                (p) =>
-                  d.lines.some((l) => l.period === p) && (
-                    <div key={p} className="split">
-                      <span>{p === "once" ? once : monthly}</span>
-                      <b data-total={p}>{money(total(p))}</b>
-                    </div>
-                  ),
-              )}
-              <small>
-                {t(
-                  "Wszystkie kwoty netto",
-                  "All prices exclude tax",
-                  "Importes sin impuestos",
-                  "Alle Beträge netto",
-                  "Toate prețurile sunt nete",
-                )}
-              </small>
+              {proposal.totals.map(({ period, label, amount }) => (
+                <div key={period} className="split">
+                  <span>{label}</span>
+                  <b data-total={period}>{amount}</b>
+                </div>
+              ))}
+              <small>{proposal.tax}</small>
             </div>
-            {d.notes.trim() && (
+            {proposal.notes.trim() && (
               <>
-                <h3>{terms}</h3>
-                <p>{d.notes}</p>
+                <h3>{proposal.terms}</h3>
+                <p>{proposal.notes}</p>
               </>
+            )}
+            {proposal.author && (
+              <div className="offer-signature">
+                <b>{proposal.author}</b> · {proposal.company}
+              </div>
             )}
           </article>
           {d.id && (
@@ -857,6 +1040,15 @@ export function Offers({
           )}
         </div>
       </form>
+      {mail && (
+        <OfferEmail
+          proposal={proposal}
+          content={d.content}
+          update={updateContent}
+          close={() => showMail(false)}
+          t={t}
+        />
+      )}
       {archive && (
         <Dialog close={() => show(false)}>
           <Archive
@@ -865,6 +1057,7 @@ export function Offers({
               if (canReplace())
                 replace({
                   ...offer,
+                  content: offer.content ?? { author: "", sections: [] },
                   lines: offer.lines.map((l) => ({
                     ...l,
                     price: (l.price / 100).toFixed(2),

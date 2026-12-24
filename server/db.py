@@ -60,6 +60,8 @@ def init():
             "comments": ["sender", "channel"],
             "project_urls": ["optimization"],
             "content": ["brief", "decision"],
+            "offers": ["content"],
+            "time_entries": ["manual"],
             "backlinks": ["period", "portal", "platform", "document", "linking", "budget", "cost"],
         }.items():
             if name not in meta.tables:

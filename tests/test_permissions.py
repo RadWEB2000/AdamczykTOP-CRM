@@ -283,9 +283,14 @@ def test_offers(browser):
     key=browser.post(path,json=offer).json()["id"]
     item=f"{path}/{key}"
     assert browser.get(item).json()["lines"]==[line]
+    assert browser.get(item).json()["content"] is None
     assert browser.get(path+"?q=prosp").json()["rows"][0]["id"]==key
     assert browser.get(path+"?company=3mindset").json()["rows"]==[]
-    assert browser.put(item,json=offer).json()["revision"]==2
+    content=dict(author="Tester",sections=[dict(heading="Cel",body="Więcej zapytań")],
+                 subject="Oferta",email="Dzień dobry")
+    assert browser.put(item,json={**offer,"content":{**content,"sections":content["sections"]*21}}).status_code==422
+    assert browser.put(item,json={**offer,"content":content}).json()["revision"]==2
+    assert browser.get(item).json()["content"]==content
     assert browser.put(item,json=offer).status_code==409
     assert browser.delete(item+"?revision=1").status_code==409
     browser.put("/api/users/companies",json={"email":"anna@example.com","companies":["3mindset"]})
@@ -396,6 +401,58 @@ def test_time_manual_finish_and_delete(browser):
     assert len(browser.get(path).json())==1
     assert browser.delete("/api/tasks/1").status_code==200
     assert browser.get("/api/time").json()["totals"]=={}
+
+def test_employee_overview(browser, monkeypatch):
+    from server import tracking
+    from datetime import datetime
+    from zoneinfo import ZoneInfo
+
+    path="/api/overview"
+    login(browser,"radek")
+    now=int(datetime(2026,12,24,10,tzinfo=ZoneInfo("Europe/Warsaw")).timestamp()*1000)
+    monkeypatch.setattr(tracking,"now",lambda:now)
+    first=browser.get(path).json()
+    day,week,month=first["starts"]
+    assert day>week>month and first["totals"]==[0,0,0]
+    with db.engine.begin() as conn:
+        for start in (day-1000,week-1000,month-1000):
+            conn.execute(tracking.entries.insert().values(task=1,email="radek@example.com",
+                name="Radek",started=start,duration=2000))
+    browser.post("/api/time/2/entries",json=dict(seconds=10))
+    assert browser.get(path).json()["totals"]==[11000,13000,15000]
+    assert browser.get(path+"?company=Adamczyk.TOP").json()["totals"]==[1000,3000,5000]
+    assert browser.put(path+"/goal",json=dict(company="",month="2026-12",hours=145,target=12)).is_success
+    assert browser.get(path).json()["goal"]==dict(hours=145,target=12)
+    assert browser.get(path+"?company=3mindset").json()["goal"] is None
+    assert browser.get(path+"?company=invalid").status_code==403
+    browser.post("/api/portal/1/changes",json=dict(title="Test",body="Change"))
+    assert browser.get(path).json()["approvals"][0]["kind"]=="changes"
+    hook=path+"/signals/1"
+    monkeypatch.setenv("CRM_PROJECT_KEYS",'{"1":"test-key"}')
+    payload=dict(source="cms",severity="critical",reference="1",title="Error")
+    assert browser.post(hook,json=payload).status_code==403
+    headers={"X-Project-Key":"test-key"}
+    assert browser.post(hook,json=payload,headers=headers).is_success
+    assert browser.get(path).json()["issues"][0]["title"]=="Error"
+    assert not browser.get(path+"?company=3mindset").json()["issues"]
+    assert browser.post(hook,json={**payload,"severity":"resolved"},headers=headers).is_success
+    assert not browser.get(path).json()["issues"]
+    login(browser,"anna")
+    assert browser.get(path).json()["totals"]==[0,0,0]
+    assert browser.get(path).json()["goal"] is None
+    browser.post("/api/comments",json=dict(client=1,body="Team",channel="team"))
+    login(browser,"julia")
+    assert browser.get(path).status_code==403
+    assert browser.post(path+"/read/1").status_code==403
+    browser.post("/api/comments",json=dict(client=1,body="Client"))
+    login(browser,"radek")
+    rows=browser.get(path).json()["messages"]
+    assert [r["channel"] for r in rows]==["client","team"]
+    assert browser.post(path+"/read/"+str(rows[0]["last"])).is_success
+    assert [r["channel"] for r in browser.get(path).json()["messages"]]==["team"]
+    login(browser,"anna")
+    assert [r["channel"] for r in browser.get(path).json()["messages"]]==["client"]
+
 
 def test_google(browser,monkeypatch):
     monkeypatch.setattr(main,"demo",False)

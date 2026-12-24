@@ -41,6 +41,38 @@ Rola opisuje obowiązki danej osoby we wszystkich przypisanych firmach. Dotyczy 
 - Język interfejsu zmienia się w ustawieniach i zapisuje lokalnie w przeglądarce. Język kontaktu wybiera się w formularzu klienta. Treści wpisane przez użytkowników są wyświetlane w oryginale.
 - Ctrl+K otwiera wyszukiwanie. Kliknięcie karty wskaźnika zmienia wykres. W Kanbanie przeciągnij kartę do innej kolumny lub zmień jej status w edytorze. Baza wiedzy obsługuje foldery, strony Markdown i podgląd formatowania.
 
+## Przegląd pracownika
+
+**Przegląd** (`/#home`) pokazuje pracę zalogowanej osoby. Przycisk **Wyniki SEO** otwiera dotychczasowe statystyki. Filtr firmy zawęża widok, z wyjątkiem osobistego kalendarza Google. W **Moich klientach** pojawiają się projekty, w których jesteś opiekunem, specjalistą SEO lub wykonawcą otwartego zadania.
+
+- **Czas pracy** sumuje własne wpisy od północy, poniedziałku lub pierwszego dnia miesiąca w strefie przeglądarki. Liczniki są dzielone na granicach okresów. Ręczne wpisy i korekty liczą się w dniu rozpoczęcia wpisu. Wlicza się też bieżący licznik.
+- **Realizacja celu** to liczba ukończonych lub zamkniętych zadań z terminem w tym miesiącu podzielona przez cel. Domyślnie celem jest wykonanie wszystkich swoich zadań na ten miesiąc. **Wykorzystanie czasu** porównuje zarejestrowane godziny z miesięczną dostępnością. Domyślnie przyjęto po 8 godzin od poniedziałku do piątku, bez odliczania świąt i urlopów. Ustaw własną liczbę godzin i cel ikoną ustawień. Plan jest zapisywany dla konkretnej osoby, miesiąca i wybranego filtra firmy. Plan wszystkich firm jest osobny.
+- Kliknij dzień w **Harmonogramie**, aby wyświetlić zadania z jego terminem, także zakończone. Strzałki zmieniają miesiąc. Kliknięcie nazwy miesiąca przywraca dzisiejszy dzień.
+- **Wiadomości** łączą nieprzeczytane wątki czatu, zgłoszenia i maile od klientów. Każdy pracownik ma osobny stan odczytu czatu. Otwórz ostatnią wiadomość lub użyj znacznika obok wątku. Krytyczne błędy i zgłoszenia widać zawsze u góry przeglądu. Pozostałe ostrzeżenia i stan integracji znajdziesz w zakładce **Alerty**.
+- **Zgody** obejmują nierozpatrzone propozycje zmian i treści oczekujące na akceptację. Kliknięcie **Przypomnij** przygotowuje jedną wiadomość na klienta w programie pocztowym. Wysyłkę zatwierdzasz w tym programie.
+
+### Integracje przeglądu
+
+W demo spotkania i poczta są przykładami. Na właściwym koncie włącz Gmail API i Google Calendar API w projekcie Google powiązanym z `GOOGLE_CLIENT_ID`. Skonfiguruj uprawnienia odczytu `gmail.readonly` oraz `calendar.events.readonly` i dozwolone źródło JavaScript dla CRM. Użytkownik osobno łączy każdą usługę i wybiera konto zgodne z adresem logowania. Token jest wyłącznie w pamięci karty. Po przeładowaniu lub wygaśnięciu połącz ponownie. CRM pobiera do 12 najbliższych wydarzeń kalendarza głównego oraz nagłówki maksymalnie 10 ostatnich nieprzeczytanych maili z odebranych od kontaktów widocznych w **Moich klientach**. Dane poczty i spotkań trafiają bezpośrednio do przeglądarki.
+
+Import Google sprawdza błędy synchronizacji i liczbę błędów oraz ostrzeżeń map witryny w Search Console. Przegląd oznacza też brak danych lub ostatni import obejmujący wyłącznie dni sprzed ponad 3 dni. Liczniki pod nagłówkiem alertów pokazują liczbę skonfigurowanych projektów.
+
+CMS, monitoring i helpdesk mogą przesyłać zdarzenia na `POST /api/overview/signals/{id_klienta}`. W zmiennej środowiskowej `CRM_PROJECT_KEYS` umieść obiekt JSON z identyfikatorami klientów jako kluczami i osobnymi losowymi sekretami jako wartościami. Ustaw nagłówki `Content-Type: application/json`, `X-CRM: 1` i `X-Project-Key` z sekretem tego klienta. W produkcji używaj HTTPS. Nie umieszczaj sekretów w kodzie przeglądarki.
+
+```json
+{"source":"cms","reference":"checkout","severity":"critical","title":"Błąd koszyka","url":"https://example.com/status"}
+```
+
+Obsługiwane źródła to `cms`, `google` i `ticket`. Poziom może mieć wartość `info`, `warning` lub `critical`. Ponowne wysłanie tej samej pary `source` i `reference` dla tego klienta aktualizuje wpis. Wyślij `severity` równe `resolved`, aby zamknąć zgłoszenie. Link HTTPS jest opcjonalny.
+
+## Pracownicy
+
+W zakładce **Pracownicy** (`/#employees`) wyszukasz osobę po nazwisku, adresie e-mail lub roli. Filtr firmy na górnym pasku zawęża listę osób, zadań i klientów. Administrator i pracownicy widzą zespół w ramach swoich uprawnień. Konta klientów nie pojawiają się w tym widoku i nie mają do niego dostępu.
+
+Na karcie osoby wybierz **Otwarte**, **Po terminie**, **Ukończone** lub **Klienci**. Zaległe zadania są częścią otwartych. Lista klientów obejmuje projekty, w których dana osoba jest opiekunem lub specjalistą SEO. Kliknięcie wiersza otwiera zadanie lub kartę klienta. **Nowe zadanie** podpowiada wybranego pracownika jako wykonawcę.
+
+Administrator może dodać konto pracownika oraz zmienić jego rolę i firmy ikoną ołówka. Odwołanie dostępu pozostaje w zakładce **Dostępy**.
+
 ## Panel klienta
 
 1. Dodaj każdą domenę jako osobny projekt w **Klientach**. W **Dostępach** zaznacz domeny przy tworzeniu konta klienta albo kliknij ołówek przy istniejącym koncie. Dotychczasowe konta zachowują swój projekt. Zmiany przypisań są sprawdzane przez API przy każdym żądaniu. Odśwież otwartą kartę, aby wczytać nową listę.
@@ -117,9 +149,11 @@ Odczyt zachowuje oryginalny status w bazie. Zapis edytowanego wpisu utrwala wybr
 Wybierz **SEO → Generator ofert** (`/#offers`). Administrator i pracownicy widzą oferty przypisanych firm. Filtr na górnym pasku zawęża listę klientów i zapisanych ofert. Wybierz klienta z CRM albo wpisz odbiorcę i domenę ręcznie. Generator zachowuje kopię tych danych na potrzeby oferty. Zapisanie oferty nie tworzy klienta w bazie i nie udostępnia jej odbiorcy.
 
 - Wybierz walutę (PLN, EUR lub USD) i termin ważności. Domyślnie jest to 14 dni. Zmiana waluty nie przelicza kursów.
-- Dodaj usługi z listy albo własne pozycje, określ ilość, cenę jednostkową netto i sposób rozliczenia. Podgląd osobno sumuje opłaty jednorazowe i miesięczne. Możesz dopisać warunki współpracy.
+- Rozwiń **Treść oferty**, by zmienić nagłówki, opisać cele, harmonogram i raportowanie, dodać sekcje lub zmienić ich kolejność. Sekcje bez treści są pomijane w podglądzie i PDF. W starszych ofertach możesz użyć przycisku **Wstaw wzór SEO**.
+- Wybierz pakiet SEO lub dodaj własne usługi. Pakiet zastępuje niewycenioną, domyślną pozycję obsługi SEO. Jeśli ta pozycja jest już uzupełniona, pakiet zostanie dodany osobno. Zakresy i orientacyjne ceny w PLN pochodzą z zakładki PAKIETY i nie synchronizują się automatycznie. Sprawdź opis i wpisz uzgodnioną cenę netto w wybranej walucie. Podgląd osobno sumuje opłaty jednorazowe i miesięczne.
 - **Zapisz** utrwala ofertę. W **Zapisane** wyszukaj ją po tytule, nazwie lub domenie. Możesz ją poprawić, usunąć albo użyć **Utwórz kopię** i zapisać osobną wersję.
-- **Drukuj / PDF** otwiera okno drukowania z samą ofertą. Wybierz zapis do PDF i wyłącz nagłówki i stopki przeglądarki. Wydruk korzysta z bieżącego języka interfejsu. Wpisane treści pozostają w języku autora.
+- **Pobierz PDF** tworzy plik A4 w przeglądarce z bieżącej oferty, także przed jej zapisaniem. Ikona drukarki otwiera okno wydruku. Stałe etykiety korzystają z języka interfejsu. Wpisane treści pozostają w języku autora.
+- **Wzór maila** uzupełnia temat i treść na podstawie oferty. Po ręcznej edycji danego pola jego treść pozostaje stała aż do użycia **Przywróć wzór z oferty**. Zapisz ofertę, aby zachować zmiany. Skopiuj temat i treść do poczty, sprawdź adresata i dołącz pobrany PDF. CRM nie wysyła tej wiadomości.
 
 ## Karta klienta
 

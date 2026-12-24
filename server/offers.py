@@ -19,6 +19,7 @@ offers = Table("offers", db.meta,
     Column("expires", Date, nullable=False),
     Column("currency", String, nullable=False),
     Column("lines", JSON, nullable=False),
+    Column("content", JSON),
     Column("notes", String, nullable=False),
     Column("revision", Integer, nullable=False, default=1),
     sqlite_autoincrement=True)
@@ -28,10 +29,23 @@ Index("offers_scope", c.company, c.id)
 
 class Line(Form):
     service: str = Field(min_length=1, max_length=200)
+    description: str | None = Field(None, max_length=1200)
     quantity: int = Field(ge=1, le=9999)
     # Store integer minor units, never floating point prices.
     price: int = Field(ge=0, le=999999999)
     period: Literal["once", "monthly"]
+
+
+class Section(Form):
+    heading: str = Field("", max_length=120)
+    body: str = Field("", max_length=6000)
+
+
+class Content(Form):
+    author: str = Field("", max_length=200)
+    sections: list[Section] = Field(default_factory=list, max_length=20)
+    subject: str | None = Field(None, max_length=600)
+    email: str | None = Field(None, max_length=8000)
 
 
 class Offer(Form):
@@ -42,8 +56,13 @@ class Offer(Form):
     expires: date
     currency: Literal["PLN", "EUR", "USD"]
     lines: list[Line] = Field(min_length=1, max_length=50)
+    content: Content | None = None
     notes: str = Field("", max_length=8000)
     revision: int = Field(1, ge=1)
+
+    def values(self):
+        # Older clients omit content. Keep existing sections on those updates.
+        return self.model_dump(exclude={"revision"}, exclude_none=True)
 
 
 def router(staff, assigned):
@@ -79,7 +98,7 @@ def router(staff, assigned):
             if data.company not in assigned(conn, user):
                 raise HTTPException(403)
             key = conn.execute(offers.insert().values(
-                **data.model_dump(exclude={"revision"}))).inserted_primary_key[0]
+                **data.values())).inserted_primary_key[0]
             return dict(id=key, revision=1)
 
     @routes.put("/{item}")
@@ -89,7 +108,7 @@ def router(staff, assigned):
                 raise HTTPException(403)
             stmt = offers.update().where(c.id == item, c.company == data.company,
                                          c.revision == data.revision)
-            if not conn.execute(stmt.values(**data.model_dump(exclude={"revision"}),
+            if not conn.execute(stmt.values(**data.values(),
                                             revision=data.revision+1)).rowcount:
                 raise HTTPException(409)
             return dict(id=item, revision=data.revision+1)

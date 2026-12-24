@@ -7,7 +7,7 @@
 }
 .offer-layout {
   display: grid;
-  grid-template-columns: minmax(0, 1.08fr) minmax(0, 1fr);
+  grid-template-columns: minmax(0, 0.94fr) minmax(0, 1.06fr);
   gap: var(--g);
   align-items: start;
 }
@@ -21,6 +21,54 @@
 }
 .offer-fields h2 {
   margin-bottom: 18px;
+}
+.offer-sections summary {
+  color: var(--ink);
+  font: 700 18px/1.35 Jakarta;
+  letter-spacing: -0.04em;
+}
+.offer-sections summary::marker {
+  color: var(--blue);
+}
+.offer-sections summary span {
+  background: var(--light);
+  color: var(--blue);
+  font: 600 12px Inter;
+  padding: 4px 8px;
+  border-radius: 12px;
+  margin-left: 6px;
+  vertical-align: middle;
+}
+.offer-block {
+  margin: 16px 0;
+}
+.offer-block button {
+  color: var(--ink);
+  min-width: 24px;
+  height: 32px;
+}
+.offer-block button:disabled,
+.offer-fields .link:disabled {
+  opacity: 0.3;
+}
+.offer-block input {
+  font-weight: 600;
+}
+.offer-block textarea {
+  margin-top: 8px;
+}
+.offer-copy,
+.offer-sections .split {
+  flex-wrap: wrap;
+}
+.offer-package {
+  margin-bottom: 14px;
+}
+.offer-templates {
+  margin: 14px 0 8px;
+}
+.offer-line textarea {
+  font-size: 13px;
 }
 .offer-grid,
 .offer-line {
@@ -88,6 +136,16 @@
   min-width: 0;
   gap: 14px;
 }
+.offer-toolbar {
+  row-gap: 8px;
+}
+.offer-toolbar .circle {
+  width: 39px;
+  height: 39px;
+}
+.offer-toolbar .row {
+  gap: 7px;
+}
 .offer-toolbar > span {
   font-size: 13px;
   color: var(--muted);
@@ -102,23 +160,42 @@
   overflow-wrap: anywhere;
   padding: clamp(20px, 2.1vw, 36px);
   font-size: 13px;
+  scrollbar-width: thin;
+  scrollbar-color: #ced1e0 transparent;
+}
+@media screen and (min-width: 816px) and (min-height: 540px) {
+  .offer-sheet {
+    max-height: calc(100dvh - 240px);
+    overflow-y: auto;
+  }
 }
 .offer-head {
   color: var(--muted);
   font-size: 12px;
 }
-.offer-head .brand {
+.offer-head .firm-logo {
+  margin: 0;
+}
+.offer-head .firm-logo img {
+  width: 92px;
+}
+.offer-head .firm-logo[data-company="Baltic Digital"] img {
+  width: 108px;
+}
+.offer-head .firm-logo .brand {
   color: var(--ink);
   font-size: 18px;
+  gap: 6px;
 }
-.offer-head .brand svg {
+.offer-head .firm-logo .brand svg {
   width: 24px;
 }
 .offer-hero {
-  margin: 24px 0;
+  margin: 22px 0;
   padding: 22px;
-  border-radius: 15px;
-  background: linear-gradient(110deg, #f1f3ff, #e7eaff);
+  border-radius: 12px;
+  background: #111635;
+  color: #d4dcff;
   display: flex;
   flex-direction: column;
   gap: 4px;
@@ -126,18 +203,22 @@
 .offer-hero h2 {
   font: 650 clamp(25px, 2vw, 34px)/1.07 Bricolage;
   letter-spacing: -0.04em;
-  color: #303dd7;
+  color: white;
   margin-bottom: 13px;
 }
 .offer-hero strong {
   font-size: 16px;
 }
-.offer-hero small {
-  margin-top: 9px;
-}
 .offer-sheet h3 {
   margin: 20px 0 6px;
-  font-size: 14px;
+  color: #3546e5;
+  font: 700 15px Jakarta;
+}
+.offer-sheet section + section {
+  margin-top: 14px;
+}
+.offer-signature {
+  margin-top: 22px;
 }
 .quote-item {
   display: flex;
@@ -147,7 +228,8 @@
   gap: 12px;
   border-bottom: 1px solid var(--border);
 }
-.quote-item small {
+.quote-item small,
+.quote-item p {
   margin-top: 5px;
 }
 .quote-item > b,
@@ -159,6 +241,9 @@
 }
 .offer-totals {
   margin-top: 16px;
+  background: #eff1ff;
+  border-radius: 10px;
+  padding: 10px 16px 14px;
 }
 .offer-totals .split {
   padding: 6px 0;
@@ -173,6 +258,7 @@
   margin-top: 5px;
 }
 .offer-sheet p {
+  color: #30384f;
   white-space: pre-wrap;
   line-height: 1.55;
 }
@@ -272,7 +358,26 @@
   }
   .offer-sheet {
     print-color-adjust: exact;
-    font-size: 11pt;
+    font-size: 10pt;
+  }
+  .offer-sheet p {
+    line-height: 1.35;
+  }
+  .offer-sheet h3 {
+    margin-top: 12px;
+  }
+  .offer-hero {
+    margin: 14px 0;
+    padding: 16px;
+  }
+  .quote-item {
+    padding: 8px 0;
+  }
+  .offer-totals .split {
+    padding: 3px 0;
+  }
+  .offer-sheet section {
+    break-inside: avoid;
   }
   .quote-item,
   .offer-head,

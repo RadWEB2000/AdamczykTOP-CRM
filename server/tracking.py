@@ -3,7 +3,7 @@ from time import time_ns
 
 from fastapi import APIRouter, Depends, HTTPException
 from pydantic import BaseModel, Field
-from sqlalchemy import (BigInteger, Column, ForeignKey, Index, Integer, String,
+from sqlalchemy import (BigInteger, Boolean, Column, ForeignKey, Index, Integer, String,
                         Table, case, func, select)
 
 from . import db
@@ -15,6 +15,7 @@ entries = Table("time_entries", db.meta,
     Column("name", String, nullable=False),
     Column("started", BigInteger, nullable=False),
     Column("duration", BigInteger),
+    Column("manual", Boolean),
     sqlite_autoincrement=True)
 c = entries.c
 Index("one_running_timer", c.email, unique=True,
@@ -112,7 +113,7 @@ def router(staff, assigned, check_task):
             check_task(conn, user, task)
             return conn.execute(entries.insert().values(
                 task=task, email=user.email, name=user.name, started=now(),
-                duration=data.seconds*1000)).inserted_primary_key[0]
+                duration=data.seconds*1000, manual=True)).inserted_primary_key[0]
 
     @routes.put("/{task}/entries/{entry}")
     def correct(task: int, entry: int, data: Duration, user=Depends(staff)):
@@ -120,7 +121,7 @@ def router(staff, assigned, check_task):
             check_task(conn, user, task)
             result = conn.execute(entries.update().where(
                 c.id == entry, c.task == task, c.email == user.email,
-                c.duration.is_not(None)).values(duration=data.seconds*1000))
+                c.duration.is_not(None)).values(duration=data.seconds*1000, manual=True))
             if not result.rowcount:
                 raise HTTPException(404)
 

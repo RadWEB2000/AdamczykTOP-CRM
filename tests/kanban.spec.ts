@@ -34,6 +34,7 @@ test("seven stages, horizontal navigation, closed task and dashboard", async ({
   await page.locator("dialog .primary").click();
   await expect(closed.getByText(title)).toBeVisible();
   await page.locator('nav button[title="Przegląd"]').click();
+  await page.getByRole("button", { name: "Wyniki SEO" }).click();
   await expect(page.locator(".keys button")).toHaveCount(7);
   await page.locator(".keys button").filter({ hasText: "Zamknięte" }).click();
   await expect(columns).toHaveCount(1);

@@ -347,6 +347,21 @@ export function Analytics({
                 defaultValue={editing.day}
               />
             </label>
+            {client.ga && <button className="btn" type="button" disabled={busy} onClick={(e)=>{
+              const form=e.currentTarget.form!;
+              const day=form.querySelector<HTMLInputElement>("[name=day]")!;
+              if (!day.reportValidity()) return;
+              run(async()=>{
+                const requested=day.value;
+                const result=await api<Record<string,number>>("google/"+client.id+"/measurement?day="+requested);
+                if(day.value!==requested)return;
+                for(const [key,value] of Object.entries(result)){
+                  const field=form.elements.namedItem(key) as HTMLInputElement;
+                  if(field && !field.value)field.value=String(value)
+                }
+                select("Google Analytics")
+              })
+            }}>Uzupełnij puste pola z GA4</button>}
             {Object.entries(groups).map(([name, group]) => (
               <details open={source === name} key={name}>
                 <summary>{name}</summary>

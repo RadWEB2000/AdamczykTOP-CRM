@@ -47,7 +47,7 @@ type Tracker = {
   mutate: (url: string, body?: unknown, method?: string) => Promise<boolean>;
 };
 const Context = createContext<Tracker | null>(null);
-function useTracker() {
+export function useTracker() {
   const value = useContext(Context);
   if (!value) throw Error("Missing TimeProvider");
   return value;
@@ -150,7 +150,7 @@ export function TimeProvider({
   );
 }
 
-function format(ms: number) {
+export function formatTime(ms: number) {
   const seconds = Math.floor(Math.max(0, ms) / 1000);
   return [
     Math.floor(seconds / 3600),
@@ -177,7 +177,7 @@ function Duration({
   const now = Date.now() + offset;
   return (
     <span className="duration">
-      {format(
+      {formatTime(
         base + live.reduce((sum, r) => sum + Math.max(0, now - r.started), 0),
       )}
     </span>
@@ -497,7 +497,7 @@ export function TimePanel({ id }: { id: number }) {
                       "Editează timpul",
                     )}
                     onClick={() => {
-                      type(format(r.duration!));
+                      type(formatTime(r.duration!));
                       select(r.id);
                     }}
                   >

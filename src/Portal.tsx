@@ -51,6 +51,7 @@ type Props = {
   lang: Lang;
   tab: string;
   portalMenu: HTMLElement | null;
+  start?: string;
   change: (tab: string) => void;
   children: ReactNode;
 };
@@ -175,6 +176,7 @@ export function Portal({
   lang,
   tab,
   portalMenu,
+  start,
   change,
   children,
 }: Props) {
@@ -182,7 +184,13 @@ export function Portal({
     [error, fail] = useState("");
   const [modal, open] = useState<Modal>(),
     [busy, wait] = useState(false);
-  const [staffTab, select] = useState("activity");
+  const [staffTab, select] = useState(
+    start === "team"
+      ? "chat"
+      : start && ["content", "changes", "chat"].includes(start)
+        ? start
+        : "activity",
+  );
   const [month, choose] = useState("");
   const [version, refresh] = useState(0);
   const current = external ? tab : staffTab;
@@ -375,7 +383,13 @@ export function Portal({
     </section>
   );
   const contacts = <Contacts data={data} t={t} />;
-  const chat = <Chat cid={client.id} {...{ external, t, lang }} />;
+  const chat = (
+    <Chat
+      cid={client.id}
+      initialChannel={!external && start === "team" ? "team" : "client"}
+      {...{ external, t, lang }}
+    />
+  );
   const isArticle = current === "content";
   const list = isArticle ? articles : data.changes;
   return (
@@ -384,7 +398,7 @@ export function Portal({
       {!external && (
         <div className="client-tabs portal-tabs">
           {tabs
-            .filter(([key]) => key && key !== "chat")
+            .filter(([key]) => key)
             .map(([key, Icon, title, count]) => (
               <button
                 key={key}

@@ -1,0 +1,439 @@
+.personal,
+.work-stats,
+.work-pair,
+.work-feeds {
+  display: grid;
+  gap: var(--g);
+  min-width: 0;
+}
+.work-stats {
+  grid-template-columns: minmax(0, 1.35fr) repeat(2, minmax(0, 1fr));
+}
+.work-pair {
+  grid-template-columns: minmax(0, 1.36fr) minmax(0, 1fr);
+}
+.work-feeds {
+  grid-template-columns: minmax(0, 1.24fr) minmax(0, 0.9fr) minmax(0, 1fr);
+  align-items: start;
+}
+.personal .card {
+  overflow-wrap: anywhere;
+}
+.personal .urgent-feeds {
+  order: -1;
+  padding-block: 4px;
+  border-color: #efb5b9;
+  background: #fffafa;
+}
+.personal h2 {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+  font-size: 17px;
+}
+.personal .split {
+  gap: 9px;
+  flex-wrap: wrap;
+}
+.personal h2 svg {
+  color: var(--blue);
+}
+.personal p {
+  color: var(--muted);
+  font-size: 13px;
+  line-height: 1.55;
+  margin: 22px 0 7px;
+}
+.personal-switch {
+  display: flex;
+  background: #f3f4f8;
+  border-radius: 10px;
+  padding: 3px;
+  gap: 2px;
+  max-width: 100%;
+}
+.personal-switch button {
+  font-size: 12px;
+  font-weight: 550;
+  padding: 7px 10px;
+  color: #5f6475;
+  border-radius: 8px;
+  gap: 7px;
+  min-width: 0;
+}
+.personal-switch button:hover {
+  color: var(--blue);
+}
+.personal-switch button[aria-pressed="true"] {
+  color: var(--blue);
+  background: white;
+  box-shadow: 0 1px 5px #10162b1a;
+}
+.personal-switch strong {
+  font-variant-numeric: tabular-nums;
+}
+.work-stats section {
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  gap: 10px;
+  min-height: 160px;
+}
+.work-stats h2 {
+  min-height: 34px;
+  font: 600 14px Inter;
+  letter-spacing: -0.02em;
+}
+.work-stats .personal-target h2 svg {
+  color: #088861;
+}
+.work-stats .personal-capacity h2 svg {
+  color: #874ada;
+}
+.personal-time,
+.work-meter b {
+  font: 650 clamp(32px, 2.4vw, 42px)/1.1 Bricolage;
+  letter-spacing: -0.035em;
+  font-variant-numeric: tabular-nums;
+}
+.personal-time {
+  display: block;
+}
+.work-live {
+  color: #008160;
+  padding-left: 9px;
+}
+.work-bar {
+  height: 7px;
+  background: #eff0f5;
+  border-radius: 20px;
+  margin-top: 12px;
+}
+.work-bar i {
+  display: block;
+  height: 100%;
+  border-radius: inherit;
+  background: #0eaa7a;
+}
+.personal-capacity .work-bar i {
+  background: #935eea;
+}
+.personal-month {
+  display: grid;
+  grid-template-columns: repeat(7, minmax(0, 1fr));
+  gap: 4px;
+  margin: 18px 0 12px;
+  text-align: center;
+}
+.personal-month small {
+  font-size: 11px;
+  padding-bottom: 3px;
+}
+.personal-month button {
+  position: relative;
+  font-size: 13px;
+  min-height: 39px;
+  border-radius: 10px;
+  background: #f8f9fc;
+}
+.personal-month button:hover {
+  box-shadow: inset 0 0 0 1px var(--blue);
+}
+.personal-month button:has(span) {
+  background: #eef1ff;
+  color: #2638c7;
+  font-weight: 600;
+}
+.personal-month button span {
+  position: absolute;
+  top: 3px;
+  right: 4px;
+  font-size: 9px;
+  color: var(--blue);
+}
+.personal-month .is-late span {
+  color: #b31a32;
+}
+.personal-month button[aria-current="date"] {
+  box-shadow: inset 0 0 0 1px #505dfe;
+}
+.personal-month button[aria-pressed="true"] {
+  color: #fff;
+  background: var(--blue);
+}
+.personal-month button[aria-pressed="true"] span {
+  color: inherit;
+}
+.personal-calendar .row {
+  font-weight: 550;
+  font-size: 13px;
+}
+.personal-calendar .row button:first-letter {
+  text-transform: uppercase;
+}
+.personal-tasks .personal-switch {
+  margin: 17px 0 7px;
+  width: fit-content;
+  flex-wrap: wrap;
+}
+.client-preview .firm-mark {
+  margin-right: 0;
+}
+.client-preview .personal-line {
+  gap: 8px;
+  padding: 11px 0;
+}
+.client-preview b,
+.client-preview small {
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  overflow: hidden;
+}
+.client-preview .personal-line small {
+  margin: 0;
+  max-width: 46%;
+}
+.personal-tasks h3 {
+  font-size: 14px;
+  margin: 12px 0;
+}
+.personal-scroll {
+  max-height: 245px;
+  overflow: auto;
+  scrollbar-width: thin;
+  scrollbar-color: #dfe2eb transparent;
+}
+.personal-line {
+  display: flex;
+  align-items: center;
+  gap: 11px;
+  width: 100%;
+  text-align: left;
+  border-top: 1px solid var(--border);
+  padding: 13px 0;
+  font-size: 13px;
+  text-decoration: none;
+  color: var(--ink);
+  overflow-wrap: anywhere;
+}
+.personal-line:first-child {
+  border-top: none;
+}
+button.personal-line:hover b,
+a.personal-line:hover b {
+  color: var(--blue);
+}
+.personal-line .task-marker {
+  width: 9px;
+  height: 9px;
+  flex: none;
+  border-radius: 50%;
+}
+.personal-line small {
+  margin-top: 4px;
+}
+.personal-line > svg {
+  color: var(--muted);
+}
+.personal-line time {
+  font-size: 12px;
+  color: var(--muted);
+  flex: none;
+}
+.personal .personal-late {
+  color: #c12e43;
+}
+.personal em.personal-late {
+  background: #ffedf1;
+}
+.personal .personal-feed {
+  padding-block: 16px 9px;
+}
+.personal-feed > .split {
+  min-height: 37px;
+  border-bottom: 1px solid var(--border);
+  padding-bottom: 8px;
+}
+.activity-tabs {
+  display: flex;
+  flex-wrap: wrap;
+  column-gap: clamp(10px, 1.2vw, 22px);
+  row-gap: 6px;
+}
+.activity-tabs button {
+  position: relative;
+  gap: 5px;
+  min-height: 28px;
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--muted);
+}
+.activity-tabs button:hover,
+.activity-tabs button[aria-pressed="true"] {
+  color: var(--blue);
+}
+.activity-tabs button[aria-pressed="true"]::after {
+  content: "";
+  position: absolute;
+  inset: auto 0 -9px;
+  height: 2px;
+  background: currentColor;
+}
+.activity-tabs em {
+  padding: 2px 6px;
+  font-size: 11px;
+  background: #edf0ff;
+  color: var(--blue);
+}
+.personal-feed p,
+.monitoring-status {
+  margin: 12px 0;
+}
+.personal-feed .personal-scroll {
+  max-height: 216px;
+}
+.personal-feed .personal-scroll .personal-line {
+  padding-block: 10px;
+}
+.personal-feed .personal-scroll small {
+  margin-top: 2px;
+}
+.personal-feed .personal-scroll b {
+  display: block;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.personal-feed .personal-line > svg:first-child {
+  color: var(--blue);
+}
+.personal-feed .personal-line > svg.personal-late {
+  color: #c12e43;
+}
+.personal-feed .personal-line > span {
+  min-width: 0;
+}
+.personal-thread {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+.personal-thread small {
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.personal-thread .personal-line {
+  min-width: 0;
+}
+.personal-thread .plain {
+  min-width: 28px;
+  min-height: 32px;
+}
+.personal-thread .plain:hover {
+  color: var(--blue);
+}
+.personal-thread + .personal-thread,
+.approval-entry + .approval-entry {
+  border-top: 1px solid var(--border);
+}
+.approval-entry {
+  padding: 12px 0;
+  font-size: 13px;
+}
+.approval-entry button {
+  display: flex;
+  justify-content: space-between;
+  gap: 6px;
+  margin-top: 8px;
+  font-size: 12px;
+  color: #565e71;
+  text-align: left;
+  width: 100%;
+}
+.approval-entry button:hover {
+  color: var(--blue);
+}
+.google-connect {
+  margin: 10px 0;
+}
+@media (min-width: 1001px) and (max-width: 1250px),
+  (min-width: 801px) and (max-width: 990px) {
+  .work-stats {
+    grid-template-columns: minmax(0, 1.14fr) repeat(2, minmax(0, 1fr));
+  }
+  .personal-switch button {
+    padding: 7px 5px;
+  }
+  .work-pair {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .personal-month button {
+    min-height: 36px;
+  }
+  .work-feeds {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .work-feeds .personal-inbox {
+    grid-column: 1/-1;
+  }
+}
+@media (max-width: 800px) {
+  .work-stats {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .personal-clock {
+    grid-column: 1/-1;
+  }
+  .work-stats section {
+    min-height: 135px;
+  }
+  .work-pair,
+  .work-feeds {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+@media (max-width: 540px) {
+  .activity-tabs {
+    column-gap: 10px;
+  }
+  .activity-tabs button {
+    font-size: 12px;
+  }
+  .personal-switch button {
+    padding: 7px 4px;
+    font-size: 11px;
+    gap: 4px;
+  }
+  .personal h2 {
+    font-size: 15px;
+    gap: 6px;
+  }
+  .work-stats h2 {
+    font-size: 13px;
+  }
+  .work-stats section:not(.personal-clock) h2 svg {
+    display: none;
+  }
+  .personal-capacity h2 {
+    flex: 1;
+  }
+  .personal-month button {
+    min-height: 37px;
+  }
+  .personal-month button span {
+    top: 2px;
+    right: 2px;
+  }
+  .work-stats small {
+    font-size: 11px;
+  }
+  .personal-tasks .personal-switch {
+    width: 100%;
+    justify-content: space-between;
+  }
+  .personal-line {
+    gap: 7px;
+  }
+}
