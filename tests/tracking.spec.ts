@@ -63,10 +63,10 @@ test("task time persists, can be stopped from the navbar and corrected in histor
       await page.screenshot({ path: "test-results/crmtimer" + width + ".png" });
     }
     await page.setViewportSize({ width: 1280, height: 940 });
-    await page.locator('nav button[title="Przegląd"]').click();
+    await page.locator('nav button[title^="Przegląd"]').click();
     await timer.locator(".stop-session").click();
     await expect(timer).toHaveCount(0);
-    await page.locator('nav button[title="Zadania"]').click();
+    await page.locator('nav button[title^="Zadania"]').click();
     await expect(card.locator(".duration")).not.toHaveText("00:00:00");
     await card.locator(".ticket-open").click();
     await panel.getByText("Historia").click();

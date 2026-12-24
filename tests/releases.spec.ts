@@ -7,8 +7,8 @@ test("release marker follows the current version and account across tabs", async
   await page.goto("/");
   const button = page.locator(".version-button");
   const dot = button.locator("i");
-  await expect(button).toContainText(/Wersja\d+\.\d+\.\d+/);
-  const version = await button.locator("b").innerText();
+  await expect(button).toHaveAttribute("title", /^Wersja \d+\.\d+\.\d+/);
+  const version = (await button.getAttribute("title"))!.split(" ")[1];
   await expect(dot).toBeVisible();
   const second = await context.newPage();
   await second.goto("/#board");
@@ -37,7 +37,7 @@ test("release marker follows the current version and account across tabs", async
   await page.reload();
   await page.getByLabel("Sidebar").click();
   await expect(dot).toBeVisible();
-  await expect(button.locator("b")).toBeVisible();
+  await expect(button).toBeVisible();
   await button.click();
   await expect(dot).toHaveCount(0);
   await page.keyboard.press("Escape");

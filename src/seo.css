@@ -1,10 +1,3 @@
-.seo-nav {
-  border-top: 1px solid var(--border);
-  margin-top: 19px;
-}
-.seo-nav h4 {
-  margin-top: 22px;
-}
 .seo-list .firm-tabs {
   width: fit-content;
   margin-bottom: 16px;
@@ -184,22 +177,15 @@
   min-height: 46px;
 }
 @media (min-width: 1001px) and (max-width: 1250px) {
-  .seo-nav button {
+  .nav-group button {
     font-size: 13px;
     gap: 9px;
   }
 }
 @media (max-height: 760px) {
-  .seo-nav {
-    margin-top: 10px;
-  }
-  .seo-nav h4,
   aside nav h4 {
     margin-top: 14px;
     margin-bottom: 6px;
-  }
-  aside nav button {
-    height: 38px;
   }
   aside .foot {
     padding-top: 16px;

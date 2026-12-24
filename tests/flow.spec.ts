@@ -3,7 +3,7 @@ import { selectCompany } from "./company";
 
 test("task, template, Kanban and persistence", async ({ page }) => {
   await page.goto("/");
-  await page.locator("button.tr").first().click();
+  await page.locator(".client-preview button").first().click();
   await expect(page.locator("h1")).toHaveText("Nordic Home");
   await page.getByRole("button", { name: "Nowe zadanie" }).click();
   await expect(page.locator("dialog select[name=client]")).toHaveValue("1");
@@ -31,8 +31,9 @@ test("task, template, Kanban and persistence", async ({ page }) => {
 test("client portal, language, company and login", async ({ page }) => {
   await page.goto("/");
   await selectCompany(page, "3mindset");
-  await expect(page.locator("button.tr")).toHaveCount(4);
-  await page.locator("button.tr").first().click();
+  await page.locator(".personal-clients .link").click();
+  await expect(page.locator(".client-preview button")).toHaveCount(4);
+  await page.locator(".client-preview button").first().click();
   await page.locator(".user").click();
   await page.locator("dialog select").selectOption("es");
   await page.getByRole("button", { name: "Salir" }).click();
@@ -49,7 +50,7 @@ test("client portal, language, company and login", async ({ page }) => {
 
 test("knowledge base and search", async ({ page }) => {
   await page.goto("/");
-  await page.locator("nav button").nth(3).click();
+  await page.locator("nav").getByText("Baza wiedzy").click();
   await page.getByRole("button", { name: "Nowa strona" }).click();
   const title = "KB " + Date.now();
   await page.locator("input[name=title]").fill(title);

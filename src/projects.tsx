@@ -323,6 +323,7 @@ export function ClientTabs({
             "analytics",
             t("Analityka", "Analytics", "Analítica", "Analysen", "Analiză"),
           ],
+          [ArrowUpRight, "google", "Google"],
           [
             MessageSquare,
             "portal",

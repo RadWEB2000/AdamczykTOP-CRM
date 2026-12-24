@@ -64,7 +64,7 @@ function shortName(name: string) {
   return rest.length ? first[0] + ". " + rest.join(" ") : first;
 }
 
-function Logo({ id }: { id: number }) {
+export function Logo({ id }: { id: number }) {
   const i = (id - 1) % 5,
     Icon = [Mountain, Dumbbell, Leaf, Sun, Box][i];
   return (
@@ -713,10 +713,12 @@ export function CustomerDetails({
           )}
         </h2>
         <strong>{c.contact}</strong>
-        <a className="link" href={"mailto:" + c.email}>
-          <Mail size={15} />
-          {c.email}
-        </a>
+        {c.email && (
+          <a className="link" href={"mailto:" + c.email}>
+            <Mail size={15} />
+            {c.email}
+          </a>
+        )}
         <p>{languages[c.lang as Lang]}</p>
         {user.role !== "client" && (
           <div className="row account-manager">

@@ -9,6 +9,8 @@ import {
   type User,
   type Workspace,
   type Client,
+  billingLabels,
+  billingTitle,
   type Doc,
   type Task,
   type Lang,
@@ -367,7 +369,6 @@ export function ClientForm({
             defaultValue={c?.domain}
             placeholder="example.com"
             pattern="[^/ ]+"
-            required
           />
         </label>
       </div>
@@ -430,11 +431,11 @@ export function ClientForm({
             "Kontaktperson",
             "Persoană de contact",
           )}
-          <input name="contact" defaultValue={c?.contact} required />
+          <input name="contact" defaultValue={c?.contact} />
         </label>
         <label>
           E-mail
-          <input type="email" name="email" defaultValue={c?.email} required />
+          <input type="email" name="email" defaultValue={c?.email} />
         </label>
       </div>
       <label>
@@ -449,6 +450,16 @@ export function ClientForm({
           {Object.entries(languages).map(([v, n]) => (
             <option key={v} value={v}>
               {n}
+            </option>
+          ))}
+        </select>
+      </label>
+      <label>
+        {billingTitle(t)}
+        <select name="billing" defaultValue={c?.billing || ""}>
+          {Object.entries(billingLabels(t)).map(([value, label]) => (
+            <option key={value} value={value}>
+              {label}
             </option>
           ))}
         </select>
@@ -569,11 +580,49 @@ export function ClientForm({
     </form>
   );
 }
-function PropertyPicker({value}:{value?:string}){
- const [items,set]=useState<{name:string,id:string}[]>([]),[info,status]=useState("")
- return <><input list="ga-options" name="ga" defaultValue={value} pattern="[0-9]*" placeholder="123456789"/>
- <datalist id="ga-options">{items.map(p=><option key={p.id} value={p.id}>{p.name}</option>)}</datalist>
- <button className="link" type="button" disabled={info==="…"} onClick={async()=>{status("…");try{const list=await api<typeof items>("google/properties");set(list);status(list.length?"Wybierz usługę w polu GA4":"Brak dostępnych usług")}catch{status("Sprawdź Analytics Admin API i dostęp konta usługi")}}}>Pobierz listę usług GA4</button><small>{info}</small></>
+function PropertyPicker({ value }: { value?: string }) {
+  const [items, set] = useState<{ name: string; id: string }[]>([]),
+    [info, status] = useState("");
+  return (
+    <>
+      <input
+        list="ga-options"
+        name="ga"
+        defaultValue={value}
+        pattern="[0-9]*"
+        placeholder="123456789"
+      />
+      <datalist id="ga-options">
+        {items.map((p) => (
+          <option key={p.id} value={p.id}>
+            {p.name}
+          </option>
+        ))}
+      </datalist>
+      <button
+        className="link"
+        type="button"
+        disabled={info === "…"}
+        onClick={async () => {
+          status("…");
+          try {
+            const list = await api<typeof items>("google/properties");
+            set(list);
+            status(
+              list.length
+                ? "Wybierz usługę w polu GA4"
+                : "Brak dostępnych usług",
+            );
+          } catch {
+            status("Sprawdź Analytics Admin API i dostęp konta usługi");
+          }
+        }}
+      >
+        Pobierz listę usług GA4
+      </button>
+      <small>{info}</small>
+    </>
+  );
 }
 export function Article({ text }: { text: string }) {
   return (

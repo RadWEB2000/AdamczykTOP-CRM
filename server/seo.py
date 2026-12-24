@@ -123,8 +123,8 @@ def router(staff, assigned, check):
             if data.source:
                 data.source = normalize(data.source)
                 source = HttpUrl(data.source).host
-                root = project.domain.lower().removeprefix("www.")
-                if source == root or source.endswith("." + root):
+                root = (project.domain or "").lower().removeprefix("www.")
+                if root and (source == root or source.endswith("." + root)):
                     raise HTTPException(422)
             elif not data.portal or data.status in (2, 3):
                 raise HTTPException(422)

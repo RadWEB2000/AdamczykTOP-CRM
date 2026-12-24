@@ -956,11 +956,11 @@ export function SeoTools({ projects, t, lang, navigate }: Props) {
       <header>
         <h1>
           {t(
-            "Narzędzia SEO",
-            "SEO tools",
-            "Herramientas SEO",
-            "SEO-Tools",
-            "Instrumente SEO",
+            "SERP i frazy",
+            "SERP & keywords",
+            "SERP y palabras clave",
+            "SERP & Keywords",
+            "SERP și cuvinte cheie",
           )}
         </h1>
         {client && (

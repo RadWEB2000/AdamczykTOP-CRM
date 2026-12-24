@@ -7,7 +7,6 @@ from sqlalchemy import select, func, or_
 
 from .db import engine, init, clients, daily, demo
 from .main import sync_project
-from .connectors import monthly
 
 
 def run(full: bool = False) -> int:
@@ -28,7 +27,6 @@ def run(full: bool = False) -> int:
         days = 180 if full or last is None else min(180, max(7, (date.today()-last).days+6))
         try:
             sync_project(cid, days)
-            monthly(cid)
             logging.info("Updated client %s (%s days)", cid, days)
         except Exception:
             failures += 1

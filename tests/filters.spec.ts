@@ -45,7 +45,8 @@ test("company logos in the filter and client list stay in sync", async ({
   await expect(cells).toHaveCount(4);
   await expect(cells.locator('[data-company="Adamczyk.TOP"]')).toHaveCount(4);
   await trigger.click();
-  await page.locator(".thead.tr").click();
+  // The open list covers the header, so click the empty page margin.
+  await page.mouse.click(4, 700);
   await expect(list).toBeHidden();
 });
 

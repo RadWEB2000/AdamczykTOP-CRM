@@ -250,13 +250,16 @@ def check_task(db,user,item):
         raise HTTPException(404)
     return check(db,user,cid)
 
+# An empty value means that nobody has assessed the client yet.
+Billing = Literal["", "ok", "late", "paused", "collection"]
+
 class Client(Form):
     id:int|None=None
     name:Text
-    domain:Text
+    domain:str=Field("",max_length=240)
     company:Text
-    contact:Text
-    email:Email
+    contact:str=Field("",max_length=240)
+    email:Email|Literal[""]=""
     lang:Literal["pl","en","es","de","ro"]
     gsc:str=Field("",max_length=300)
     ga:str=Field("",pattern="^[0-9]{0,20}$")
@@ -264,6 +267,7 @@ class Client(Form):
     specialist:Email|None=None
     cms:str=Field("",max_length=100)
     technologies:str=Field("",max_length=1000)
+    billing:Billing=""
     onboarding:date|None=None
 
 def eligible(db, company, email):
@@ -282,7 +286,8 @@ def save(db,table,data,exclude=frozenset()):
 def client(data:Client,user=Depends(staff)):
     if data.company not in companies:
         raise HTTPException(422)
-    data.domain=data.domain.lower().rstrip("/")
+    # Domains are unique, so clients without a website store NULL.
+    data.domain=data.domain.lower().rstrip("/") or None
     with engine.begin() as db:
         if data.company not in assigned(db,user):
             raise HTTPException(403)
@@ -291,6 +296,7 @@ def client(data:Client,user=Depends(staff)):
             if user.role!="admin":
                 raise HTTPException(403)
             db.execute(daily.delete().where(daily.c.client==data.id))
+            db.execute(connectors.summaries.delete().where(connectors.summaries.c.client==data.id))
             db.execute(overview.signals.delete().where(overview.signals.c.client==data.id,
                        overview.signals.c.source=="sync"))
         if data.id is not None and old.company != data.company:
@@ -299,7 +305,7 @@ def client(data:Client,user=Depends(staff)):
             if "manager" not in data.model_fields_set:
                 data.manager = user.email
         else:
-            for key in ("manager", "specialist", "cms", "technologies"):
+            for key in ("manager", "specialist", "cms", "technologies", "billing"):
                 if key not in data.model_fields_set:
                     setattr(data, key, old[key])
         if any(email and not eligible(db, data.company, email) for email in (data.manager, data.specialist)):
@@ -350,6 +356,7 @@ def sync_project(cid: int, days: int = 180):
         elif any(health):
             overview.set_signal(db, cid, "sync", "sitemap", f"{health[0]} / {health[1]}",
                                 "critical" if health[0] else "warning")
+    connectors.monthly(cid)
 
 class Task(Form):
     id:int|None=None
@@ -461,6 +468,8 @@ def workspace(user=Depends(require)):
             c = clients.c
             accounts = rows(select(c.id, c.domain, c.company, c.name).where(
                 c.id.in_(domain_ids(user))).order_by(c.id))
+            for account in accounts:
+                account["domain"] = account["domain"] or ""
             return dict(clients=accounts,tasks=[],users=[],companies=[],pages=[])
         projects=select(clients).order_by(clients.c.id)
         work=task_plans.workspace_query().order_by(tasks.c.due,tasks.c.id)
@@ -488,7 +497,7 @@ def workspace(user=Depends(require)):
         items=rows(work)
         accounts=rows(projects)
         for account in accounts:
-            for key in ("cms", "technologies"):
+            for key in ("domain", "cms", "technologies", "billing"):
                 account[key] = account[key] or ""
         return dict(clients=accounts,tasks=items,users=people,companies=allowed,
                     pages=rows(select(pages).order_by(pages.c.id)))

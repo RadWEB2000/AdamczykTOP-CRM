@@ -831,7 +831,7 @@ function Activity({
                     "Cerere de aprobare",
                   ) +
                   " · " +
-                  client.domain;
+                  (client.domain || client.name);
                 const body =
                   t(
                     "Dzień dobry,\n\nproszę o sprawdzenie poniższych pozycji w panelu klienta i przesłanie decyzji.",

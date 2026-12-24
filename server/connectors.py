@@ -2,10 +2,9 @@
 from datetime import date, timedelta
 from typing import Literal
 import os
-import json
 import requests
 from fastapi import APIRouter, HTTPException, Depends
-from sqlalchemy import Table, Column, String, Integer, Date, JSON, select, update, func
+from sqlalchemy import Table, Column, String, Integer, Date, JSON, select, update
 from sqlalchemy.exc import IntegrityError
 from google.oauth2.service_account import Credentials
 from google.auth.transport.requests import AuthorizedSession
@@ -81,20 +80,6 @@ def monthly(cid):
         data=report(conn,cid,month)
         if data["current"]["days"]!=data["current"]["expected"]: return
         conn.execute(summaries.insert().values(client=cid,month=month,data=data))
-    # No names, URLs, chats, or client documents are sent to the model.
-    key=os.getenv("GEMINI_FREE_KEY")
-    if db.demo or not key or os.getenv("CRM_UNBILLED_GOOGLE_PROJECT")!="1": return
-    try:
-        reserve("gemini",20)
-        payload="Oceń zmiany SEO miesiąc do miesiąca po polsku, podaj 3 działania. Nie zgaduj przyczyn ani działań konkurencji. Uwzględnij brakujące dni. Dane: "+json.dumps(data)
-        res=requests.post("https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent",
-            headers={"x-goog-api-key":key},json={"contents":[{"parts":[{"text":payload}]}]},timeout=40,allow_redirects=False)
-        res.raise_for_status()
-        data["ai"]=res.json()["candidates"][0]["content"]["parts"][0]["text"][:6000]
-        with db.engine.begin() as conn:
-            conn.execute(summaries.update().where(match).values(data=data))
-    except (HTTPException,requests.RequestException,KeyError,IndexError,ValueError,TypeError):
-        return
 
 class TestPage(Form):
     url:str=Field(max_length=1000)
@@ -143,8 +128,7 @@ def router(staff,admin,check):
             return dict(pages=conn.scalars(select(urls.c.url).where(urls.c.client==cid)).all(),
                 speed=rows(select(records).where(records.c.client==cid,records.c.kind=="speed").order_by(records.c.id.desc()).limit(100)),
                 observations=rows(select(records).where(records.c.client==cid,records.c.kind=="observation").order_by(records.c.id.desc()).limit(100)),
-                months=rows(select(summaries).where(summaries.c.client==cid).order_by(summaries.c.month.desc()).limit(24)),
-                enabled=bool(not db.demo and os.getenv("GEMINI_FREE_KEY") and os.getenv("CRM_UNBILLED_GOOGLE_PROJECT")=="1"))
+                months=rows(select(summaries).where(summaries.c.client==cid).order_by(summaries.c.month.desc()).limit(24)))
 
     @r.post("/{cid}/observation")
     def observe(cid:int,item:Observation,user=Depends(staff)):
@@ -158,6 +142,7 @@ def router(staff,admin,check):
     def speed(cid:int,item:TestPage,user=Depends(staff)):
         with db.engine.connect() as conn:
             domain=check(conn,user,cid).domain
+        if not domain: raise HTTPException(422)
         url=normalize(item.url,domain)
         if "?" in url or "#" in url or not url.startswith("https://"): raise HTTPException(422)
         reserve("pagespeed",30)

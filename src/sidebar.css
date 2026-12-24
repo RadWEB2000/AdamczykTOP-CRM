@@ -1,0 +1,157 @@
+.sidebar-links nav button {
+  height: 38px;
+  margin: 2px 0;
+}
+.nav-group + .nav-group h4 {
+  margin-top: 20px;
+}
+.sidebar-links .nav-group h4 button {
+  justify-content: space-between;
+  width: 100%;
+  height: 24px;
+  margin: -6px 0;
+  padding: 0;
+  font: inherit;
+  letter-spacing: inherit;
+  text-transform: inherit;
+  color: inherit;
+}
+.sidebar-links .nav-group h4 button:hover {
+  background: none;
+  color: var(--blue);
+}
+.nav-group h4 svg {
+  width: 15px;
+  height: 15px;
+  color: inherit;
+  transition: transform 0.2s;
+}
+.folded h4 svg {
+  transform: rotate(-90deg);
+}
+/* The open page stays visible, so you always see where you are. */
+.folded > button:not(.active) {
+  display: none;
+}
+.nav-group kbd {
+  display: none;
+}
+@media (hover: hover) {
+  .nav-group button:hover kbd {
+    display: block;
+  }
+  .nav-group em + kbd {
+    margin-left: 0;
+  }
+}
+.side-foot {
+  display: flex;
+  gap: 4px;
+  border-top: 1px solid var(--border);
+  margin-top: 10px;
+  padding-top: 10px;
+}
+.side-foot button {
+  position: relative;
+  flex: 1;
+  justify-content: center;
+  height: 38px;
+  padding: 0;
+  border-radius: 9px;
+  background: white;
+  color: var(--muted);
+}
+.side-foot button:hover {
+  background: #f6f7fa;
+  color: var(--blue);
+}
+.side-foot svg {
+  width: 18px;
+  height: 18px;
+}
+.side-foot .active {
+  background: var(--light);
+  color: var(--blue);
+}
+/* The access button keeps its name for screen readers only. */
+.side-foot button > span {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+}
+.side-foot kbd {
+  display: none;
+}
+.version-button i {
+  position: absolute;
+  top: 5px;
+  left: calc(50% + 6px);
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: #e93545;
+}
+.help ul {
+  margin: 14px 0;
+  padding-left: 18px;
+  color: #4d5264;
+  line-height: 1.55;
+}
+.help li + li {
+  margin-top: 6px;
+}
+.help table {
+  width: 100%;
+  margin-top: 20px;
+  border-collapse: collapse;
+  font-size: 13px;
+}
+.help th,
+.help td {
+  padding: 8px 0;
+  border-top: 1px solid var(--border);
+  text-align: left;
+}
+.help th {
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--muted);
+}
+.help :is(th, td):not(:first-child) {
+  width: 84px;
+}
+.help kbd {
+  margin: 0;
+  white-space: nowrap;
+}
+@media (min-width: 1001px) {
+  .compact .side-foot {
+    flex-direction: column;
+  }
+  .compact .side-foot button {
+    flex: none;
+  }
+  .compact .nav-group + .nav-group {
+    margin-top: 10px;
+    padding-top: 10px;
+    border-top: 1px solid var(--border);
+  }
+  /* Icons only: there is no heading to unfold the group with. */
+  .compact .folded > button:not(.active) {
+    display: flex;
+  }
+  .compact .nav-group button:hover kbd {
+    display: none;
+  }
+}
+@media (max-height: 760px) {
+  .sidebar-links nav button {
+    height: 34px;
+    margin: 1px 0;
+  }
+  .nav-group + .nav-group h4 {
+    margin-top: 12px;
+  }
+}

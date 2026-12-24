@@ -444,33 +444,6 @@ nav em {
   margin-top: auto;
   padding-top: 34px;
 }
-.version-button {
-  background: white;
-  border-top: 1px solid var(--border);
-  margin-top: 10px;
-  padding: 14px 12px 6px;
-  font-size: 12px;
-  gap: 5px;
-  color: var(--muted);
-}
-.version-button:hover {
-  color: var(--blue);
-}
-.version-button svg:first-child {
-  margin-right: 7px;
-}
-.version-button svg:last-child {
-  margin-left: auto;
-  width: 15px;
-}
-.version-button i {
-  background: #e93545;
-  width: 8px;
-  height: 8px;
-  border-radius: 50%;
-  margin-left: 3px;
-  flex: none;
-}
 .changelog section {
   border-top: 1px solid var(--border);
   margin-top: 20px;
@@ -1683,14 +1656,6 @@ details label {
   }
   .compact aside button {
     justify-content: center;
-  }
-  .compact .version-button {
-    padding-inline: 0;
-    font-size: 11px;
-    gap: 0;
-  }
-  .compact .version-button svg {
-    display: none;
   }
   .compact aside > .split {
     justify-content: center;

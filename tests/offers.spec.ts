@@ -17,7 +17,7 @@ test("proposal totals, PDF layout, saved records, filters and revisions", async 
       ids.add((await r.json()).id);
   });
   await page.goto("/");
-  await page.locator(".seo-nav").getByText("Generator ofert").click();
+  await page.locator("aside").getByText("Generator ofert").click();
   const form = page.locator(".offer-layout");
   const save = form.getByRole("button", { name: "Zapisz", exact: true });
   const price = form.locator("[name=price]");

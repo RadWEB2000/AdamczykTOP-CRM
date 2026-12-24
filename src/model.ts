@@ -20,7 +20,9 @@ export type Client = {
   specialist?: string | null;
   cms?: string;
   technologies?: string;
+  billing?: Billing;
 };
+export type Billing = "" | "ok" | "late" | "paused" | "collection";
 export type Task = {
   id: number;
   client: number;
@@ -120,6 +122,15 @@ export const monthLabel = (month: string, lang: Lang) =>
     month: "long",
     year: "numeric",
   });
+export const billingTitle = (t: T) =>
+  t("Płatności", "Payments", "Pagos", "Zahlungen", "Plăți");
+export const billingLabels = (t: T): Record<Billing, string> => ({
+  "": t("Nie ustawiono", "Not set", "Sin definir", "Nicht gesetzt", "Nesetat"),
+  ok: t("Wypłacalny", "Solvent", "Solvente", "Zahlungsfähig", "Solvabil"),
+  late: t("Zaległości", "Overdue", "Con atrasos", "Im Rückstand", "Restanțe"),
+  paused: t("Wstrzymany", "On hold", "En pausa", "Pausiert", "Suspendat"),
+  collection: t("Windykacja", "Collections", "Cobro", "Inkasso", "Recuperare"),
+});
 export const taskCategories = (t: T) => ({
   ongoing: t("Bieżące", "Ongoing", "En curso", "Laufend", "Curente"),
   start: t("Startowe", "Onboarding", "Iniciales", "Zum Start", "Inițiale"),

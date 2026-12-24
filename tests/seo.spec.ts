@@ -55,7 +55,7 @@ test("sidebar content uses the client plan and respects the firm filter", async 
 }) => {
   const title = "SEO test " + Date.now();
   await page.goto("/");
-  await page.locator(".seo-nav").getByText("Content").click();
+  await page.locator("aside").getByText("Content").click();
   await page.getByText("Dodaj treść").click();
   await page.locator("dialog .seo-client").selectOption("1");
   await page.locator("dialog input[name=title]").fill(title);
@@ -125,5 +125,5 @@ test("SEO tools: preview, shortcuts and keyword cleanup", async ({ page }) => {
   await page.getByText("Wyloguj się").click();
   await page.getByText("Demo · Klient").click();
   await expect(page.locator(".thread")).toBeVisible();
-  await expect(page.locator(".seo-nav")).toHaveCount(0);
+  await expect(page.locator(".nav-group")).toHaveCount(0);
 });

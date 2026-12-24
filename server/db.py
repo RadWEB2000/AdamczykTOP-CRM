@@ -19,7 +19,8 @@ clients = Table("clients", meta,
     C("id", I, primary_key=True), C("name", S), C("domain", S, unique=True),
     C("company", S, index=True), C("contact", S), C("email", S), C("lang", S),
     C("gsc", S, default=""), C("ga", S, default=""),
-    C("manager", S), C("specialist", S), C("cms", S), C("technologies", S))
+    C("manager", S), C("specialist", S), C("cms", S), C("technologies", S),
+    C("billing", S))
 users = Table("users", meta, C("email", S, primary_key=True), C("name", S),
     C("role", S), C("position", S), C("client", I, FK("clients.id")), C("subject", S, unique=True))
 memberships = Table("memberships", meta,
@@ -45,8 +46,11 @@ daily = Table("daily", meta, C("client", I, FK("clients.id"), primary_key=True),
     C("day", Date, primary_key=True, index=True), C("clicks", I), C("impressions", I),
     C("position", Float), C("sessions", I), C("events", Float))
 
+def demo_billing(i):
+    return ["ok", "ok", "late", "ok", "paused", "ok", "ok", "collection"][i%8]
+
 def demo_site(i):
-    return dict(manager=admin, specialist="anna@example.com", cms=["WordPress","Shopify","PrestaShop"][i%3],
+    return dict(billing=demo_billing(i), manager=admin, specialist="anna@example.com", cms=["WordPress","Shopify","PrestaShop"][i%3],
                 technologies=["WooCommerce, PHP, GA4", "Liquid, GA4", "PHP, MySQL, GTM"][i%3])
 
 def init():
@@ -56,7 +60,7 @@ def init():
         # create_all does not extend existing SQLite or PostgreSQL tables.
         for name, additions in {
             "users": ["position"],
-            "clients": ["manager", "cms", "technologies", "specialist"],
+            "clients": ["manager", "cms", "technologies", "specialist", "billing"],
             "comments": ["sender", "channel"],
             "project_urls": ["optimization"],
             "content": ["brief", "decision"],
@@ -80,6 +84,10 @@ def init():
                 db.execute(clients.update().where(clients.c.id == 1, clients.c.domain == "nordichome.pl",
                     clients.c.company.in_(select(memberships.c.company).where(
                         memberships.c.email == "anna@example.com"))).values(specialist="anna@example.com"))
+            if demo and name == "clients" and "billing" not in existing:
+                for i in range(12):
+                    db.execute(clients.update().where(clients.c.id == i+1,
+                               clients.c.email == f"kontakt{i}@example.com").values(billing=demo_billing(i)))
             if demo and name == "clients" and not existing.intersection(additions):
                 for i in range(12):
                     db.execute(clients.update().where(clients.c.id == i+1,

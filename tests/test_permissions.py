@@ -740,3 +740,67 @@ def test_employee_positions_do_not_grant_permissions(browser):
     session = browser.get("/api/session").json()
     assert session["user"]["role"] == "admin" and session["user"]["position"] == "seo"
     assert session["companies"] == db.companies
+
+def test_connectors_scope_and_psi_limits(browser,monkeypatch):
+    from server import connectors
+    login(browser,"julia")
+    assert browser.get("/api/google/1").status_code==403
+    assert browser.post("/api/google/quota/calendar").status_code==403
+    login(browser,"radek")
+    assert browser.get("/api/google/1").json()["months"]==[]
+    url="/api/google/1/speed"
+    assert browser.post(url,json={"url":"https://example.com","device":"mobile"}).status_code==422
+    class Result:
+        status_code=200
+        def raise_for_status(self): pass
+        def json(self):
+            return {"lighthouseResult":{"categories":{"performance":{"score":0.92}},"audits":{}}}
+    monkeypatch.setattr(connectors.requests,"get",lambda *a,**kw: Result())
+    for i in range(7):
+        response=browser.post(url,json={"url":"/abc","device":"mobile"})
+        assert response.status_code==(429 if i==6 else 200)
+    history=browser.get("/api/google/1").json()["speed"]
+    assert len(history)==6 and history[0]["data"]["scores"]["performance"]==92
+    assert browser.post("/api/google/1/observation",json={"url":"javascript:test","note":"abc"}).status_code==422
+    assert browser.post("/api/google/1/observation",json={"url":"https://example.org","note":"abc"}).status_code==200
+    assert browser.get("/api/google/2").json()["observations"]==[]
+
+def test_monthly_idempotent(browser,monkeypatch):
+    from server import connectors
+    from datetime import date
+    from sqlalchemy import select
+    class Clock(date):
+        @classmethod
+        def today(cls): return date.today().replace(day=6)
+    monkeypatch.setattr(connectors,"date",Clock)
+    connectors.monthly(1)
+    connectors.monthly(1)
+    with db.engine.connect() as conn:
+        rows=conn.execute(select(connectors.summaries)).all()
+        assert len(rows)==1
+        assert rows[0].data["current"]["days"]>=28
+
+def test_client_billing_and_optional_details(browser):
+    login(browser,"radek")
+    rows=lambda: browser.get("/api/workspace").json()["clients"]
+    form=dict(rows()[0],billing="collection")
+    assert browser.post("/api/clients",json=form).status_code==200
+    assert rows()[0]["billing"]=="collection"
+    # Older clients of the API omit the field; saving must not reset it.
+    form.pop("billing")
+    assert browser.post("/api/clients",json=form).status_code==200
+    assert rows()[0]["billing"]=="collection"
+    assert browser.post("/api/clients",json=dict(form,billing="unknown")).status_code==422
+    ids=[]
+    for name in ("Bez strony","Druga bez strony"):
+        response=browser.post("/api/clients",json=dict(name=name,company="3mindset",lang="pl"))
+        assert response.status_code==200
+        ids.append(response.json())
+    added=[c for c in rows() if c["id"] in ids]
+    assert [c["domain"] for c in added]==["",""] and added[0]["billing"]==""
+    assert browser.post("/api/clients",json=added[0]).status_code==200
+    link=dict(source="https://example.org/a",target="https://example.com/",status=0)
+    assert browser.post(f"/api/seo/backlinks/{ids[0]}",json=link).status_code<500
+    assert browser.post(f"/api/google/{ids[0]}/speed",json={"url":"https://example.com","device":"mobile"}).status_code==422
+    login(browser,"julia")
+    assert "billing" not in browser.get("/api/workspace").json()["clients"][0]

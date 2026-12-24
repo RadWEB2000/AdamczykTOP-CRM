@@ -21,13 +21,13 @@ type Identity = {
     error_callback: () => void;
   }) => { requestAccessToken: () => void };
 };
-function identity(): Identity | undefined {
+export function identity(): Identity | undefined {
   return (window as Window & { google?: { accounts: { oauth2: Identity } } })
     .google?.accounts.oauth2;
 }
 
 // Keep employee grants out of CRM storage and API requests.
-const grants = new Map<string, { token: string; until: number }>();
+export const grants = new Map<string, { token: string; until: number }>();
 async function google<T>(url: string, token: string): Promise<T> {
   const res = await fetch(url, {
     headers: { Authorization: "Bearer " + token },
@@ -162,6 +162,12 @@ export function useGoogleAgenda({ source, session, clients, t, lang }: Props) {
   const [rows, set] = useState<Item[]>();
   const [version, refresh] = useState(0);
   const [demoStart] = useState(Date.now);
+  useEffect(() => {
+    if (isMail) return;
+    const changed = () => refresh((n) => n + 1);
+    window.addEventListener("agenda-change", changed);
+    return () => window.removeEventListener("agenda-change", changed);
+  }, [isMail]);
   const contacts = Array.from(
     new Set(
       clients
@@ -306,7 +312,26 @@ export function useGoogleAgenda({ source, session, clients, t, lang }: Props) {
           }),
     };
   });
-  const items = isMail && !contacts ? [] : session.demo ? sample : rows;
+  const saved: Item[] =
+    session.demo && !isMail
+      ? JSON.parse(localStorage.getItem("agenda." + email) || "[]")
+          .filter((e: { start: string }) => Date.parse(e.start) > Date.now())
+          .map((e: { start: string; title: string; meet: boolean }) => ({
+            at: Date.parse(e.start),
+            title: e.title,
+            meet: e.meet,
+            detail: new Date(e.start).toLocaleString(lang, {
+              dateStyle: "short",
+              timeStyle: "short",
+            }),
+          }))
+      : [];
+  const items =
+    isMail && !contacts
+      ? []
+      : session.demo
+        ? [...saved, ...sample].sort((a, b) => a.at - b.at)
+        : rows;
 
   const sourceName = isMail ? "Gmail" : "Google Calendar";
   const refreshButton = rows && (!isMail || contacts) && (

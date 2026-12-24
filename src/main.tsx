@@ -33,6 +33,7 @@ import {
   Square,
   CheckSquare,
   CircleCheck,
+  CircleHelp,
 } from "lucide-react";
 import {
   roleName,
@@ -88,6 +89,19 @@ import { Analytics } from "./analytics";
 import { Offers } from "./offers";
 import { Employees } from "./Employees";
 import { Overview } from "./Overview";
+import { ClientList } from "./ClientList";
+import { Calendar, Hub } from "./Hub";
+import { GoogleTools } from "./GoogleTools";
+import {
+  createKeys,
+  Help,
+  type CreateKind,
+  helpTitle,
+  isTyping,
+  pageKeys,
+  pageShortcut,
+  searchShortcut,
+} from "./Help";
 const seoPages = ["content", "backlinks", "tools", "offers"];
 
 function Login({
@@ -159,7 +173,7 @@ function Login({
   );
 }
 type Modal =
-  | { kind: "search" | "bell" | "settings" | "changelog" }
+  | { kind: "search" | "bell" | "settings" | "changelog" | "help" }
   | { kind: "user"; item?: Workspace["users"][number] }
   | { kind: "client"; item?: Client }
   | { kind: "task"; item?: Partial<Task> }
@@ -237,8 +251,22 @@ function CRM({
     external = user.role === "client";
   const [data, store] = useState<Workspace>(),
     [report, showReport] = useState<Report>();
+  const shortcut = useRef<((e: KeyboardEvent) => void) | null>(null);
+  const createItem = useRef<((kind: CreateKind) => void) | null>(null);
   const leaveOffer = useRef<(() => boolean) | null>(null);
   const companyKey = "crm.company." + user.email;
+  // Folded sidebar groups, identified by their first page.
+  const foldedKey = "crm.menu.folded." + user.email;
+  const [folded, setFolded] = useState(() =>
+    (localStorage.getItem(foldedKey) || "").split(",").filter(Boolean),
+  );
+  function toggleGroup(group: string) {
+    const next = folded.includes(group)
+      ? folded.filter((g) => g !== group)
+      : [...folded, group];
+    setFolded(next);
+    localStorage.setItem(foldedKey, next.join(","));
+  }
   const [boardClient, setBoardClient] = useState(0);
   const [gscMetrics, setGscMetrics] = useState([0, 1]);
   const [gaMetrics, setGaMetrics] = useState([4, 5]);
@@ -277,6 +305,7 @@ function CRM({
         subview === "content" ||
         subview === "urls" ||
         subview === "analytics" ||
+        subview === "google" ||
         subview === "backlinks"
       ? subview
       : "";
@@ -293,6 +322,7 @@ function CRM({
             "template",
             "access",
             "employees",
+            "calendar",
             ...seoPages,
           ].includes(path)
         ? path
@@ -358,6 +388,11 @@ function CRM({
       KanbanSquare,
     ],
     [
+      "calendar",
+      t("Kalendarz", "Calendar", "Calendario", "Kalender", "Calendar"),
+      CalendarDays,
+    ],
+    [
       "doc",
       t(
         "Baza wiedzy",
@@ -403,11 +438,11 @@ function CRM({
     [
       "tools",
       t(
-        "Narzędzia SEO",
-        "SEO tools",
-        "Herramientas SEO",
-        "SEO-Tools",
-        "Instrumente SEO",
+        "SERP i frazy",
+        "SERP & keywords",
+        "SERP y palabras clave",
+        "SERP & Keywords",
+        "SERP și cuvinte cheie",
       ),
       Wrench,
     ],
@@ -486,7 +521,8 @@ function CRM({
   }
   function navigate(next: string) {
     open();
-    if (route !== next) location.hash = next;
+    // The rendered route lags behind quick successive shortcuts.
+    if (location.hash.slice(1) !== next) location.hash = next;
     window.scrollTo(0, 0);
   }
   function handle(err: unknown) {
@@ -549,6 +585,7 @@ function CRM({
         open({ kind: "search" });
       }
       if (e.key === "Escape") toggle(false);
+      shortcut.current?.(e);
     }
     window.addEventListener("keydown", key);
     window.addEventListener("hashchange", hash);
@@ -579,7 +616,7 @@ function CRM({
     let current = true;
     if (
       !personal &&
-      ["client", "home", "clients"].includes(page) &&
+      ["client", "home"].includes(page) &&
       (!external || (cid && !tab))
     ) {
       showReport(undefined);
@@ -677,6 +714,30 @@ function CRM({
     "Hauptmenü",
     "Meniu principal",
   );
+  const groups = [
+    [menuTitle, ["home", "clients", "board", "calendar"]],
+    [
+      t(
+        "Narzędzia SEO",
+        "SEO tools",
+        "Herramientas SEO",
+        "SEO-Tools",
+        "Instrumente SEO",
+      ),
+      ["content", "backlinks", "tools"],
+    ],
+    [
+      t(
+        "Narzędzia firmowe",
+        "Business tools",
+        "Herramientas de empresa",
+        "Firmentools",
+        "Instrumente firmă",
+      ),
+      ["offers", "template"],
+    ],
+    [t("Zespół", "Team", "Equipo", "Team", "Echipă"), ["doc", "employees"]],
+  ] as const;
   const domainsTitle = t("Domeny", "Domains", "Dominios", "Domains", "Domenii");
   const menu = nav.filter(([key]) =>
     external
@@ -686,15 +747,31 @@ function CRM({
   const navLink = ([key, text, Icon]: (typeof nav)[number]) => (
     <button
       key={key}
-      title={text}
+      title={[text, pageShortcut(key)].filter(Boolean).join(" · ")}
       className={section === key ? "active" : ""}
       onClick={() => navigate(key)}
     >
       <Icon />
       <span>{text}</span>
       {key === "board" && !!mine.length && <em>{mine.length}</em>}
+      <kbd aria-hidden="true">{pageShortcut(key)}</kbd>
     </button>
   );
+  shortcut.current = (e) => {
+    if (external || modal || e.repeat || e.ctrlKey || e.metaKey) return;
+    if (isTyping(e.target) || document.querySelector("dialog[open]")) return;
+    if (!e.altKey) {
+      if (e.key === "?") open({ kind: "help" });
+      return;
+    }
+    if (e.shiftKey) return;
+    const next = menu.find(([key]) => key === pageKeys[e.code])?.[0];
+    if (next) navigate(next);
+    else if (e.code === "KeyB") collapse(!small);
+    else if (createKeys[e.code]) createItem.current?.(createKeys[e.code]);
+    else return;
+    e.preventDefault();
+  };
   const actions = { t, lang, save, busy, data, user };
   const position = data.users.find((u) => u.email === user.email)?.position;
   const seoProps = {
@@ -769,13 +846,14 @@ function CRM({
           </div>
 
           <div className="sidebar-links">
-            <nav aria-label={external ? domainsTitle : menuTitle}>
-              <h4>{external ? domainsTitle : menuTitle}</h4>
-              {external
-                ? data.clients.map((site) => (
+            {external ? (
+              <>
+                <nav aria-label={domainsTitle}>
+                  <h4>{domainsTitle}</h4>
+                  {data.clients.map((site) => (
                     <button
                       key={site.id}
-                      title={site.domain}
+                      title={site.domain || site.name}
                       className={
                         "domain-nav " + (site.id === cid ? "active" : "")
                       }
@@ -785,44 +863,83 @@ function CRM({
                       }
                     >
                       <Globe />
-                      <span>{site.domain}</span>
+                      <span>{site.domain || site.name}</span>
                     </button>
-                  ))
-                : menu
-                    .filter(
-                      (n) => n[0] !== "access" && !seoPages.includes(n[0]),
+                  ))}
+                </nav>
+                <nav className="portal-nav" aria-label={menuTitle}>
+                  <h4>{menuTitle}</h4>
+                  <div ref={setPortalMenu} />
+                </nav>
+                <nav className="foot">
+                  <button
+                    title={settings}
+                    onClick={() => open({ kind: "settings" })}
+                  >
+                    <Settings2 />
+                    <span>{settings}</span>
+                  </button>
+                </nav>
+              </>
+            ) : (
+              groups.map(([name, keys]) => (
+                <nav
+                  className={
+                    "nav-group" + (folded.includes(keys[0]) ? " folded" : "")
+                  }
+                  key={keys[0]}
+                  aria-label={name}
+                >
+                  <h4>
+                    {keys[0] === "home" ? (
+                      name
+                    ) : (
+                      <button
+                        aria-expanded={!folded.includes(keys[0])}
+                        onClick={() => toggleGroup(keys[0])}
+                      >
+                        {name}
+                        <ChevronDown />
+                      </button>
+                    )}
+                  </h4>
+                  {menu
+                    .filter(([key]) =>
+                      (keys as readonly string[]).includes(key),
+                    )
+                    .sort(
+                      (a, b) =>
+                        (keys as readonly string[]).indexOf(a[0]) -
+                        (keys as readonly string[]).indexOf(b[0]),
                     )
                     .map(navLink)}
-            </nav>
-            {external ? (
-              <nav className="portal-nav" aria-label={menuTitle}>
-                <h4>{menuTitle}</h4>
-                <div ref={setPortalMenu} />
-              </nav>
-            ) : (
-              <nav className="seo-nav" aria-label="SEO">
-                <h4>SEO</h4>
-                {menu.filter(([key]) => seoPages.includes(key)).map(navLink)}
-              </nav>
+                </nav>
+              ))
             )}
-
-            <nav className="foot">
-              {menu.filter((n) => n[0] === "access").map(navLink)}
+          </div>
+          {!external && (
+            <div className="side-foot">
               <button
                 title={settings}
+                aria-label={settings}
                 onClick={() => open({ kind: "settings" })}
               >
                 <Settings2 />
-                <span>{settings}</span>
               </button>
-            </nav>
-          </div>
-          {!external && (
-            <VersionButton
-              t={t}
-              email={user.email}
-              open={() => open({ kind: "changelog" })}
-            />
+              {menu.filter(([key]) => key === "access").map(navLink)}
+              <button
+                title={helpTitle(t) + " · ?"}
+                aria-label={helpTitle(t)}
+                onClick={() => open({ kind: "help" })}
+              >
+                <CircleHelp />
+              </button>
+              <VersionButton
+                t={t}
+                email={user.email}
+                open={() => open({ kind: "changelog" })}
+              />
+            </div>
           )}
         </aside>
         <div className="navbar" role="toolbar" aria-label="CRM">
@@ -856,9 +973,15 @@ function CRM({
               >
                 <Search size={17} />
                 <span>{find}...</span>
-                <kbd>Ctrl K</kbd>
+                <kbd>{searchShortcut}</kbd>
               </button>
               <ActiveTimer tasks={data.tasks} open={openTask} />
+              <Hub
+                {...{ session, projects, openTask, navigate, t, lang }}
+                create={createItem}
+                cid={cid || selectedClient}
+                addClient={() => open({ kind: "client" })}
+              />
               <button
                 className="circle bell"
                 onClick={() => open({ kind: "bell" })}
@@ -893,7 +1016,13 @@ function CRM({
           </button>
         </div>
         <main>
-          {page === "employees" ? (
+          {page === "calendar" ? (
+            <Calendar
+              key={id}
+              {...{ projects, session, tasks, openTask }}
+              initial={id || ""}
+            />
+          ) : page === "employees" ? (
             <Employees
               {...{ t, lang, projects, tasks, navigate, openTask, newTask }}
               title={title!}
@@ -971,7 +1100,7 @@ function CRM({
                   </button>
                 )}
                 {!personal &&
-                  ["home", "clients", "client"].includes(page) &&
+                  ["home", "client"].includes(page) &&
                   !(client && tab) && (
                     <label className="select range">
                       <CalendarDays size={17} />
@@ -1118,6 +1247,8 @@ function CRM({
               kind="backlinks"
               scoped={client}
             />
+          ) : client && tab === "google" && !external ? (
+            <GoogleTools key={client.id} {...{ client, session, openTask }} />
           ) : client && tab === "analytics" ? (
             <Analytics key={client.id} {...{ t, client, lang }} />
           ) : client && (tab === "content" || tab === "urls") ? (
@@ -1201,7 +1332,10 @@ function CRM({
             )
           )}
           {page === "clients" && (
-            <ClientTable {...{ t, lang, projects, tasks, report, navigate }} />
+            <ClientList
+              {...{ t, lang, projects, tasks, navigate }}
+              users={data.users}
+            />
           )}
           {page === "board" && (
             <Board
@@ -1242,6 +1376,20 @@ function CRM({
             {modal.kind === "changelog" && (
               <Changelog {...{ t, lang, external }} />
             )}
+            {modal.kind === "help" && (
+              <Help
+                t={t}
+                pages={[
+                  ...groups.flatMap(([, keys]) => keys),
+                  "access",
+                ].flatMap((key) =>
+                  menu
+                    .filter((n) => n[0] === key)
+                    .map((n) => [n[0], n[1]] as const),
+                )}
+                openLibrary={() => navigate("doc")}
+              />
+            )}
             {modal.kind === "settings" && (
               <>
                 <h2>{settings}</h2>
@@ -1280,6 +1428,13 @@ function CRM({
                   placeholder={find + "…"}
                   value={query}
                   onChange={(e) => search(e.target.value)}
+                  onKeyDown={(e) => {
+                    if (e.key === "Enter" && query.trim())
+                      e.currentTarget
+                        .closest(".dialog")
+                        ?.querySelector<HTMLElement>(".result, .taskRow .left")
+                        ?.click();
+                  }}
                 />
                 {menu
                   .filter((n) => matches(n[1]))
